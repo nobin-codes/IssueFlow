@@ -1,0 +1,25 @@
+﻿
+import express from "express";
+import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./auth.js";
+import healthRoutes from "./routes/health.routes.js";
+
+const app = express();
+
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    credentials: true,
+  })
+);
+
+// Better Auth must come before body-parsing middleware.
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+app.use(express.json({ limit: "10kb" }));
+app.use(express.urlencoded({ extended: true }));
+
+app.use("/api/health", healthRoutes);
+
+export default app;
