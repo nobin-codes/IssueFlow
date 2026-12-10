@@ -1,69 +1,653 @@
-import Image from "next/image";
+
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
+
+const issues = [
+  {
+    id: "IF-0248",
+    title: "Dashboard charts are not updating",
+    description: "Analytics data remains unchanged after refreshing.",
+    status: "In Progress",
+    priority: "High",
+    initials: "AR",
+    color: "bg-violet-100 text-violet-700",
+    time: "12 min ago",
+  },
+  {
+    id: "IF-0247",
+    title: "Unable to reset account password",
+    description: "Reset link returns an invalid token error.",
+    status: "Open",
+    priority: "Urgent",
+    initials: "SK",
+    color: "bg-amber-100 text-amber-700",
+    time: "38 min ago",
+  },
+  {
+    id: "IF-0246",
+    title: "Mobile navigation overlaps content",
+    description: "Navigation drawer covers the page on smaller screens.",
+    status: "In Review",
+    priority: "Medium",
+    initials: "MN",
+    color: "bg-emerald-100 text-emerald-700",
+    time: "1 hour ago",
+  },
+  {
+    id: "IF-0245",
+    title: "Profile image upload fails",
+    description: "Large images fail during profile updates.",
+    status: "Resolved",
+    priority: "Low",
+    initials: "JD",
+    color: "bg-rose-100 text-rose-700",
+    time: "3 hours ago",
+  },
+];
+
+const activities = [
+  {
+    initials: "AR",
+    color: "bg-violet-100 text-violet-700",
+    title: "Alex Rivera",
+    action: "updated the status of",
+    target: "IF-0248",
+    time: "12 min ago",
+  },
+  {
+    initials: "SK",
+    color: "bg-amber-100 text-amber-700",
+    title: "Sarah Kim",
+    action: "reported a new issue",
+    target: "IF-0247",
+    time: "38 min ago",
+  },
+  {
+    initials: "MN",
+    color: "bg-emerald-100 text-emerald-700",
+    title: "Marcus Nguyen",
+    action: "added a comment to",
+    target: "IF-0246",
+    time: "1 hour ago",
+  },
+];
+
+function Icon({
+  name,
+  size = 20,
+}: {
+  name: string;
+  size?: number;
+}) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+
+  const paths: Record<string, React.ReactNode> = {
+    grid: (
+      <>
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </>
+    ),
+    issues: (
+      <>
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+        <path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      </>
+    ),
+    inbox: (
+      <>
+        <path d="M4 4h16l2 12h-6l-2 3h-4l-2-3H2L4 4Z" />
+        <path d="M2 16h6l2 3h4l2-3h6" />
+      </>
+    ),
+    chart: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="m8 14 4-4 4 3 5-7" />
+      </>
+    ),
+    users: (
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="10" cy="7" r="4" />
+        <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+      </>
+    ),
+    settings: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z" />
+      </>
+    ),
+    search: (
+      <>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </>
+    ),
+    bell: (
+      <>
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+        <path d="M10 21h4" />
+      </>
+    ),
+    plus: (
+      <>
+        <path d="M12 5v14M5 12h14" />
+      </>
+    ),
+    dots: (
+      <>
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </>
+    ),
+    clock: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ),
+    check: (
+      <>
+        <path d="m5 12 4 4L19 6" />
+      </>
+    ),
+    filter: (
+      <>
+        <path d="M4 7h16M7 12h10M10 17h4" />
+      </>
+    ),
+    logout: (
+      <>
+        <path d="M10 17l5-5-5-5" />
+        <path d="M15 12H3" />
+        <path d="M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6" />
+      </>
+    ),
+  };
+
+  return <svg {...common}>{paths[name] || paths.grid}</svg>;
+}
+
+function StatCard({
+  label,
+  value,
+  change,
+  icon,
+  iconBg,
+}: {
+  label: string;
+  value: string;
+  change: string;
+  icon: string;
+  iconBg: string;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}
+        >
+          <Icon name={icon} size={19} />
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-end justify-between">
+        <h3 className="text-3xl font-semibold tracking-tight text-slate-900">
+          {value}
+        </h3>
+        <span className="text-xs font-medium text-emerald-600">
+          {change}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    Open: "bg-blue-50 text-blue-700",
+    "In Progress": "bg-violet-50 text-violet-700",
+    "In Review": "bg-amber-50 text-amber-700",
+    Resolved: "bg-emerald-50 text-emerald-700",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
+        styles[status] || "bg-slate-100 text-slate-600"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  useEffect(() => {
+    if (!isPending && !session) {
+      router.replace("/login");
+    }
+  }, [isPending, session, router]);
+
+  const handleSignOut = async () => {
+    try {
+      await authClient.signOut();
+      router.replace("/login");
+      router.refresh();
+    } catch (error) {
+      console.error("Sign out failed:", error);
+    }
+  };
+
+  if (isPending || !session) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+          <p className="mt-4 text-sm text-slate-500">
+            Checking your session...
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
       </main>
-    </div>
+    );
+  }
+
+  const userName = session.user.name || "Account";
+  const initials = userName
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <main className="min-h-screen bg-[#f7f8fc] text-slate-900 lg:flex">
+      <aside className="flex w-full shrink-0 flex-col border-r border-slate-200 bg-[#111827] text-white lg:fixed lg:inset-y-0 lg:w-[250px]">
+        <div className="flex h-[76px] items-center gap-3 border-b border-white/10 px-6">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500">
+            <Icon name="issues" size={21} />
+          </div>
+          <span className="text-lg font-semibold tracking-tight">
+            issueflow<span className="text-indigo-400">.</span>
+          </span>
+        </div>
+
+        <div className="px-4 pt-7">
+          <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            Workspace
+          </p>
+
+          <nav className="space-y-1">
+            {[
+              ["grid", "Overview", true],
+              ["issues", "All issues", false],
+              ["inbox", "My assignments", false],
+              ["chart", "Reports", false],
+              ["users", "Team members", false],
+            ].map(([icon, label, active]) => (
+              <div
+                key={label as string}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                  active
+                    ? "bg-indigo-500/15 font-medium text-indigo-300"
+                    : "text-slate-400"
+                }`}
+              >
+                <Icon name={icon as string} size={18} />
+                {label as string}
+
+                {label === "All issues" && (
+                  <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[11px]">
+                    24
+                  </span>
+                )}
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        <div className="mt-8 px-4">
+          <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            Preferences
+          </p>
+
+          <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-400">
+            <Icon name="settings" size={18} />
+            Settings
+          </div>
+        </div>
+
+        <div className="mt-auto hidden p-4 lg:block">
+          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              System operational
+            </div>
+            <p className="mt-2 text-xs leading-5 text-slate-500">
+              Your workspace is running smoothly.
+            </p>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3 border-t border-white/10 pt-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-xs font-semibold">
+              {initials}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{userName}</p>
+              <p className="truncate text-xs text-slate-500">
+                {session.user.email}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <Icon name="logout" size={18} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <section className="min-w-0 flex-1 lg:ml-[250px]">
+        <header className="flex h-[76px] items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
+          <div>
+            <p className="text-xs text-slate-400">Workspace / Overview</p>
+            <h1 className="mt-1 text-sm font-semibold">Overview</h1>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              aria-label="Search"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 sm:flex"
+            >
+              <Icon name="search" size={18} />
+            </button>
+
+            <button
+              aria-label="Notifications"
+              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
+            >
+              <Icon name="bell" size={18} />
+              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            </button>
+
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+              {initials}
+            </div>
+          </div>
+        </header>
+
+        <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-sm text-slate-500">
+                Thursday, December 10, 2026
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[28px]">
+                Good afternoon, {userName} <span>✦</span>
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Here&apos;s what&apos;s happening across your workspace.
+              </p>
+            </div>
+
+            <button className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700">
+              <Icon name="plus" size={17} />
+              Create new issue
+            </button>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Total issues"
+              value="248"
+              change="+12.5% this month"
+              icon="issues"
+              iconBg="bg-indigo-50 text-indigo-600"
+            />
+            <StatCard
+              label="Open issues"
+              value="36"
+              change="8 need attention"
+              icon="inbox"
+              iconBg="bg-blue-50 text-blue-600"
+            />
+            <StatCard
+              label="In progress"
+              value="18"
+              change="Across 6 projects"
+              icon="clock"
+              iconBg="bg-violet-50 text-violet-600"
+            />
+            <StatCard
+              label="Resolved"
+              value="194"
+              change="+18 this week"
+              icon="check"
+              iconBg="bg-emerald-50 text-emerald-600"
+            />
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5">
+                <div>
+                  <h3 className="font-semibold">Recent issues</h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    A snapshot of your latest activity.
+                  </p>
+                </div>
+
+                <button className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600">
+                  <Icon name="filter" size={15} />
+                  Filter
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[650px] text-left">
+                  <thead className="bg-slate-50/80 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="px-5 py-3">Issue</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Priority</th>
+                      <th className="px-4 py-3">Assignee</th>
+                      <th className="px-4 py-3">Updated</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {issues.map((issue) => (
+                      <tr
+                        key={issue.id}
+                        className="transition hover:bg-slate-50/70"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="text-xs font-medium text-indigo-600">
+                            {issue.id}
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-slate-800">
+                            {issue.title}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {issue.description}
+                          </p>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <StatusBadge status={issue.status} />
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <span
+                            className={`text-xs font-medium ${
+                              issue.priority === "Urgent"
+                                ? "text-rose-600"
+                                : issue.priority === "High"
+                                  ? "text-orange-600"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {issue.priority}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div
+                            className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold ${issue.color}`}
+                          >
+                            {issue.initials}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-400">
+                          {issue.time}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
+                <span className="text-xs text-slate-400">
+                  Showing 4 of 248 issues
+                </span>
+                <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+                  View all issues →
+                </button>
+              </div>
+            </section>
+
+            <div className="space-y-6">
+              <section className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold">Issue distribution</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Current workspace overview
+                    </p>
+                  </div>
+                  <Icon name="dots" size={19} />
+                </div>
+
+                <div className="mt-6 flex items-center gap-6">
+                  <div
+                    className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full"
+                    style={{
+                      background:
+                        "conic-gradient(#6366f1 0% 78%, #a78bfa 78% 85%, #fbbf24 85% 93%, #e2e8f0 93% 100%)",
+                    }}
+                  >
+                    <div className="flex h-[94px] w-[94px] flex-col items-center justify-center rounded-full bg-white">
+                      <span className="text-2xl font-semibold">248</span>
+                      <span className="text-[10px] text-slate-400">
+                        Total issues
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-3">
+                    {[
+                      ["Resolved", "194", "bg-indigo-500"],
+                      ["In progress", "18", "bg-violet-400"],
+                      ["Open", "20", "bg-amber-400"],
+                      ["Other", "16", "bg-slate-300"],
+                    ].map(([label, value, color]) => (
+                      <div
+                        key={label}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="flex items-center gap-2 text-slate-500">
+                          <span className={`h-2 w-2 rounded-full ${color}`} />
+                          {label}
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold">Recent activity</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Latest team updates
+                    </p>
+                  </div>
+                  <button className="text-xs font-medium text-indigo-600">
+                    See all
+                  </button>
+                </div>
+
+                <div className="mt-5 space-y-5">
+                  {activities.map((activity) => (
+                    <div key={activity.target} className="flex gap-3">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${activity.color}`}
+                      >
+                        {activity.initials}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-xs leading-5 text-slate-600">
+                          <span className="font-semibold text-slate-800">
+                            {activity.title}
+                          </span>{" "}
+                          {activity.action}{" "}
+                          <span className="font-medium text-indigo-600">
+                            {activity.target}
+                          </span>
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {activity.time}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400 sm:flex-row">
+            <p>© 2026 IssueFlow. Built with care.</p>
+            <p>Organize better. Resolve faster.</p>
+          </footer>
+        </div>
+      </section>
+    </main>
   );
 }
