@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,13 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { getIssues } from "@/services/issue.service";
 import type { Activity, Issue } from "@/types/issue";
 
-function Icon({
-  name,
-  size = 20,
-}: {
-  name: string;
-  size?: number;
-}) {
+function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const common = {
     width: size,
     height: size,
@@ -123,7 +116,9 @@ function StatCard({
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-slate-500">{label}</p>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}>
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}
+        >
           <Icon name={icon} size={19} />
         </div>
       </div>
@@ -154,7 +149,9 @@ function StatusBadge({ status }: { status: string }) {
   };
 
   return (
-    <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}>
+    <span
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}
+    >
       {labels[status] || status}
     </span>
   );
@@ -234,29 +231,30 @@ export default function Home() {
                 success: boolean;
                 count: number;
                 data: Activity[];
-              }>(`/activities/issues/${issue._id}`)
+              }>(`/activities/issues/${issue._id}`),
             );
 
             return (result.data || []).map((activity) => ({
               ...activity,
               issueKey: issue.key,
             }));
-          })
+          }),
         );
 
         if (cancelled) return;
 
         const combinedActivities = activityResults
           .filter(
-            (result): result is PromiseFulfilledResult<
+            (
+              result,
+            ): result is PromiseFulfilledResult<
               (Activity & { issueKey: string })[]
-            > => result.status === "fulfilled"
+            > => result.status === "fulfilled",
           )
           .flatMap((result) => result.value)
           .sort(
             (a, b) =>
-              new Date(b.createdAt).getTime() -
-              new Date(a.createdAt).getTime()
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
           );
 
         setActivities(combinedActivities.slice(0, 4));
@@ -265,7 +263,7 @@ export default function Home() {
           setDashboardError(
             error instanceof Error
               ? error.message
-              : "Unable to load dashboard data."
+              : "Unable to load dashboard data.",
           );
         }
       } finally {
@@ -295,7 +293,9 @@ export default function Home() {
       <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
         <div className="text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
-          <p className="mt-4 text-sm text-slate-500">Checking your session...</p>
+          <p className="mt-4 text-sm text-slate-500">
+            Checking your session...
+          </p>
         </div>
       </main>
     );
@@ -312,11 +312,14 @@ export default function Home() {
 
   const totalIssues = issues.length;
   const openIssues = issues.filter((issue) => issue.status === "open").length;
-  const inProgressIssues = issues.filter((issue) => issue.status === "in_progress").length;
-  const resolvedIssues = issues.filter(
-    (issue) => issue.status === "resolved" || issue.status === "closed"
+  const inProgressIssues = issues.filter(
+    (issue) => issue.status === "in_progress",
   ).length;
-  const otherIssues = totalIssues - openIssues - inProgressIssues - resolvedIssues;
+  const resolvedIssues = issues.filter(
+    (issue) => issue.status === "resolved" || issue.status === "closed",
+  ).length;
+  const otherIssues =
+    totalIssues - openIssues - inProgressIssues - resolvedIssues;
 
   const percentage = (count: number) =>
     totalIssues === 0 ? 0 : (count / totalIssues) * 100;
@@ -417,7 +420,9 @@ export default function Home() {
 
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{userName}</p>
-              <p className="truncate text-xs text-slate-500">{session.user.email}</p>
+              <p className="truncate text-xs text-slate-500">
+                {session.user.email}
+              </p>
             </div>
 
             <button
@@ -474,7 +479,11 @@ export default function Home() {
               </p>
             </div>
 
-            <button className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700">
+            <button
+              type="button"
+              onClick={() => router.push("/issues/new")}
+              className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
+            >
               <Icon name="plus" size={17} />
               Create new issue
             </button>
@@ -548,22 +557,36 @@ export default function Home() {
                   <tbody className="divide-y divide-slate-100">
                     {isLoadingIssues ? (
                       <tr>
-                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
+                        <td
+                          colSpan={5}
+                          className="px-5 py-10 text-center text-sm text-slate-400"
+                        >
                           Loading issues...
                         </td>
                       </tr>
                     ) : issues.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
-                          No issues found. Create your first issue to get started.
+                        <td
+                          colSpan={5}
+                          className="px-5 py-10 text-center text-sm text-slate-400"
+                        >
+                          No issues found. Create your first issue to get
+                          started.
                         </td>
                       </tr>
                     ) : (
                       issues.slice(0, 4).map((issue) => (
-                        <tr key={issue._id} className="transition hover:bg-slate-50/70">
+                        <tr
+                          key={issue._id}
+                          className="transition hover:bg-slate-50/70"
+                        >
                           <td className="px-5 py-4">
-                            <p className="text-xs font-medium text-indigo-600">{issue.key}</p>
-                            <p className="mt-1 text-sm font-medium text-slate-800">{issue.title}</p>
+                            <p className="text-xs font-medium text-indigo-600">
+                              {issue.key}
+                            </p>
+                            <p className="mt-1 text-sm font-medium text-slate-800">
+                              {issue.title}
+                            </p>
                             <p className="mt-1 max-w-[260px] truncate text-xs text-slate-400">
                               {issue.description}
                             </p>
@@ -585,7 +608,8 @@ export default function Home() {
                                       : "text-slate-500"
                               }`}
                             >
-                              {issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1)}
+                              {issue.priority.charAt(0).toUpperCase() +
+                                issue.priority.slice(1)}
                             </span>
                           </td>
 
@@ -598,7 +622,9 @@ export default function Home() {
                                 {issue.assignedToId.slice(0, 2).toUpperCase()}
                               </span>
                             ) : (
-                              <span className="text-xs text-slate-400">Unassigned</span>
+                              <span className="text-xs text-slate-400">
+                                Unassigned
+                              </span>
                             )}
                           </td>
 
@@ -640,8 +666,12 @@ export default function Home() {
                     style={{ background: chartBackground }}
                   >
                     <div className="flex h-[94px] w-[94px] flex-col items-center justify-center rounded-full bg-white">
-                      <span className="text-2xl font-semibold">{totalIssues}</span>
-                      <span className="text-[10px] text-slate-400">Total issues</span>
+                      <span className="text-2xl font-semibold">
+                        {totalIssues}
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        Total issues
+                      </span>
                     </div>
                   </div>
 
@@ -652,12 +682,17 @@ export default function Home() {
                       ["Open", openIssues, "bg-amber-400"],
                       ["Other", otherIssues, "bg-slate-300"],
                     ].map(([label, value, color]) => (
-                      <div key={String(label)} className="flex items-center justify-between gap-2 text-xs">
+                      <div
+                        key={String(label)}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
                         <span className="flex items-center gap-2 text-slate-500">
                           <span className={`h-2 w-2 rounded-full ${color}`} />
                           {label}
                         </span>
-                        <span className="font-semibold text-slate-800">{value}</span>
+                        <span className="font-semibold text-slate-800">
+                          {value}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -679,9 +714,13 @@ export default function Home() {
 
                 <div className="mt-5 space-y-5">
                   {isLoadingIssues ? (
-                    <p className="text-xs text-slate-400">Loading activity...</p>
+                    <p className="text-xs text-slate-400">
+                      Loading activity...
+                    </p>
                   ) : activities.length === 0 ? (
-                    <p className="text-xs text-slate-400">No activity recorded yet.</p>
+                    <p className="text-xs text-slate-400">
+                      No activity recorded yet.
+                    </p>
                   ) : (
                     activities.map((activity) => (
                       <div key={activity._id} className="flex gap-3">
@@ -700,7 +739,8 @@ export default function Home() {
                             </span>
                           </p>
                           <p className="mt-1 text-[11px] text-slate-400">
-                            {activity.details} · {formatRelativeTime(activity.createdAt)}
+                            {activity.details} ·{" "}
+                            {formatRelativeTime(activity.createdAt)}
                           </p>
                         </div>
                       </div>
