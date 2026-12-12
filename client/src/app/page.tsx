@@ -238,18 +238,21 @@ export default function Home() {
     Math.ceil(filteredIssues.length / itemsPerPage),
   );
 
+  // Keep the displayed page within the available page range.
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
   const paginatedIssues = filteredIssues.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+    (safeCurrentPage - 1) * itemsPerPage,
+    safeCurrentPage * itemsPerPage,
   );
 
   const startItem =
     filteredIssues.length === 0
       ? 0
-      : (currentPage - 1) * itemsPerPage + 1;
+      : (safeCurrentPage - 1) * itemsPerPage + 1;
 
   const endItem = Math.min(
-    currentPage * itemsPerPage,
+    safeCurrentPage * itemsPerPage,
     filteredIssues.length,
   );
 
@@ -264,12 +267,8 @@ export default function Home() {
     setStatusFilter("all");
     setPriorityFilter("all");
     setSortOrder("newest");
-  };
-
-  // Return to the first page whenever search, filters or sorting changes.
-  useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, priorityFilter, sortOrder]);
+  };
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -636,7 +635,10 @@ export default function Home() {
                     <input
                       type="search"
                       value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
+                      onChange={(event) => {
+                        setSearchQuery(event.target.value);
+                        setCurrentPage(1);
+                      }}
                       placeholder="Search by title or key..."
                       aria-label="Search issues"
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
@@ -645,7 +647,10 @@ export default function Home() {
 
                   <select
                     value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
+                    onChange={(event) => {
+                      setStatusFilter(event.target.value);
+                      setCurrentPage(1);
+                    }}
                     aria-label="Filter by status"
                     className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                   >
@@ -658,7 +663,10 @@ export default function Home() {
 
                   <select
                     value={priorityFilter}
-                    onChange={(event) => setPriorityFilter(event.target.value)}
+                    onChange={(event) => {
+                      setPriorityFilter(event.target.value);
+                      setCurrentPage(1);
+                    }}
                     aria-label="Filter by priority"
                     className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                   >
@@ -671,7 +679,10 @@ export default function Home() {
 
                   <select
                     value={sortOrder}
-                    onChange={(event) => setSortOrder(event.target.value)}
+                    onChange={(event) => {
+                      setSortOrder(event.target.value);
+                      setCurrentPage(1);
+                    }}
                     aria-label="Sort issues"
                     className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                   >
@@ -814,14 +825,16 @@ export default function Home() {
                     onClick={() =>
                       setCurrentPage((page) => Math.max(1, page - 1))
                     }
-                    disabled={currentPage === 1 || filteredIssues.length === 0}
+                    disabled={
+                      safeCurrentPage === 1 || filteredIssues.length === 0
+                    }
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Previous
                   </button>
 
                   <span className="whitespace-nowrap px-2 text-xs text-slate-500">
-                    Page {currentPage} of {totalPages}
+                    Page {safeCurrentPage} of {totalPages}
                   </span>
 
                   <button
@@ -832,7 +845,7 @@ export default function Home() {
                       )
                     }
                     disabled={
-                      currentPage >= totalPages ||
+                      safeCurrentPage >= totalPages ||
                       filteredIssues.length === 0
                     }
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
