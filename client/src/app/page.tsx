@@ -197,6 +197,48 @@ export default function Home() {
   const [isLoadingIssues, setIsLoadingIssues] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
+
+  const filteredIssues = issues
+    .filter((issue) => {
+      const query = searchQuery.trim().toLowerCase();
+
+      const matchesSearch =
+        !query ||
+        issue.title.toLowerCase().includes(query) ||
+        issue.key.toLowerCase().includes(query);
+
+      const matchesStatus =
+        statusFilter === "all" || issue.status === statusFilter;
+
+      const matchesPriority =
+        priorityFilter === "all" || issue.priority === priorityFilter;
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    })
+    .sort((a, b) => {
+      const first = new Date(a.createdAt).getTime();
+      const second = new Date(b.createdAt).getTime();
+
+      return sortOrder === "newest" ? second - first : first - second;
+    });
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    statusFilter !== "all" ||
+    priorityFilter !== "all" ||
+    sortOrder !== "newest";
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setPriorityFilter("all");
+    setSortOrder("newest");
+  };
+
   useEffect(() => {
     if (!isPending && !session) {
       router.replace("/login");
@@ -528,18 +570,84 @@ export default function Home() {
 
           <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5">
-                <div>
-                  <h3 className="font-semibold">Recent issues</h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Your latest reported issues.
-                  </p>
+              <div className="border-b border-slate-100 px-5 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold">Recent issues</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Search, filter and organize your issues.
+                    </p>
+                  </div>
+
+                  <span className="text-xs font-medium text-slate-400">
+                    {filteredIssues.length} results
+                  </span>
                 </div>
 
-                <button className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600">
-                  <Icon name="filter" size={15} />
-                  Filter
-                </button>
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="relative sm:col-span-2 xl:col-span-1">
+                    <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                      <Icon name="search" size={16} />
+                    </div>
+
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder="Search by title or key..."
+                      aria-label="Search issues"
+                      className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                    />
+                  </div>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    aria-label="Filter by status"
+                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="open">Open</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="closed">Closed</option>
+                  </select>
+
+                  <select
+                    value={priorityFilter}
+                    onChange={(event) => setPriorityFilter(event.target.value)}
+                    aria-label="Filter by priority"
+                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                  >
+                    <option value="all">All priorities</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+
+                  <select
+                    value={sortOrder}
+                    onChange={(event) => setSortOrder(event.target.value)}
+                    aria-label="Sort issues"
+                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                  </select>
+                </div>
+
+                {hasActiveFilters && (
+                  <div className="mt-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-800"
+                    >
+                      Clear filters
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="overflow-x-auto">
@@ -564,18 +672,19 @@ export default function Home() {
                           Loading issues...
                         </td>
                       </tr>
-                    ) : issues.length === 0 ? (
+                    ) : filteredIssues.length === 0 ? (
                       <tr>
                         <td
                           colSpan={5}
                           className="px-5 py-10 text-center text-sm text-slate-400"
                         >
-                          No issues found. Create your first issue to get
-                          started.
+                          {issues.length === 0
+                            ? "No issues found. Create your first issue to get started."
+                            : "No issues match your search or filters."}
                         </td>
                       </tr>
                     ) : (
-                      issues.slice(0, 4).map((issue) => (
+                      filteredIssues.map((issue) => (
                         <tr
                           key={issue._id}
                           onClick={() => router.push(`/issues/${issue._id}`)}
@@ -649,11 +758,17 @@ export default function Home() {
 
               <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
                 <span className="text-xs text-slate-400">
-                  Showing {Math.min(issues.length, 4)} of {totalIssues} issues
+                  Showing {filteredIssues.length} of {totalIssues} issues
                 </span>
-                <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-                  View all issues →
-                </button>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                  >
+                    Reset filters
+                  </button>
+                )}
               </div>
             </section>
 
