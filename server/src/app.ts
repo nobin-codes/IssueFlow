@@ -4,6 +4,7 @@ import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import healthRoutes from "./routes/health.routes.js";
+import issueRoutes from "./routes/issue.routes.js";
 
 const app = express();
 
@@ -20,6 +21,8 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true }));
 
+// API routes
 app.use("/api/health", healthRoutes);
+app.use("/api/issues", issueRoutes);
 
 export default app;
