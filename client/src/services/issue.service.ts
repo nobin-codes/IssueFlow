@@ -1,7 +1,9 @@
+
 import { api } from "@/lib/api";
 import type {
   Issue,
   IssuePriority,
+  IssueStatus,
   IssuesResponse,
 } from "@/types/issue";
 
@@ -31,4 +33,24 @@ export const getIssueById = async (
   data: Issue;
 }> => {
   return api.request(`/issues/${id}`);
+};
+
+export const updateIssue = async (
+  id: string,
+  payload: {
+    title?: string;
+    description?: string;
+    status?: IssueStatus;
+    priority?: IssuePriority;
+    assignedToId?: string | null;
+  }
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Issue;
+}> => {
+  return api.request(`/issues/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 };

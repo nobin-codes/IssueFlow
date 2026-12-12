@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
@@ -16,16 +17,24 @@ import {
   Trash2,
   X,
   Save,
+  Settings2,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { getIssueById } from "@/services/issue.service";
+import {
+  getIssueById,
+  updateIssue,
+} from "@/services/issue.service";
 import {
   getComments,
   createComment,
   updateComment,
   deleteComment,
 } from "@/services/comment.service";
-import type { Issue } from "@/types/issue";
+import type {
+  Issue,
+  IssueStatus,
+  IssuePriority,
+} from "@/types/issue";
 import type { Comment } from "@/types/comment";
 
 function formatDate(date: string) {
@@ -101,7 +110,17 @@ function IssueDetailsContent() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const [updatingIssue, setUpdatingIssue] = useState(false);
+  const [issueUpdateError, setIssueUpdateError] = useState("");
+  const [issueUpdateSuccess, setIssueUpdateSuccess] = useState("");
+
   const currentUserId = session?.user?.id;
+  const currentUserRole = (session?.user as { role?: string } | undefined)?.role;
+
+  const canUpdateIssue =
+    currentUserRole === "admin" ||
+    (currentUserRole === "developer" &&
+      issue?.assignedToId === currentUserId);
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -129,7 +148,7 @@ function IssueDetailsContent() {
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to load issue details.",
+              : "Unable to load issue details."
           );
         }
       } finally {
@@ -164,7 +183,9 @@ function IssueDetailsContent() {
       } catch (err) {
         if (!cancelled) {
           setCommentError(
-            err instanceof Error ? err.message : "Unable to load comments.",
+            err instanceof Error
+              ? err.message
+              : "Unable to load comments."
           );
         }
       } finally {
@@ -181,7 +202,39 @@ function IssueDetailsContent() {
     };
   }, [isPending, session, params.id]);
 
-  const handleAddComment = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleIssueUpdate = async (
+    field: "status" | "priority",
+    value: IssueStatus | IssuePriority
+  ) => {
+    if (!issue || updatingIssue || !canUpdateIssue) return;
+
+    setUpdatingIssue(true);
+    setIssueUpdateError("");
+    setIssueUpdateSuccess("");
+
+    try {
+      const response = await updateIssue(issue._id, {
+        [field]: value,
+      });
+
+      setIssue(response.data);
+      setIssueUpdateSuccess(
+        `${field === "status" ? "Status" : "Priority"} updated successfully.`
+      );
+    } catch (err) {
+      setIssueUpdateError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update issue."
+      );
+    } finally {
+      setUpdatingIssue(false);
+    }
+  };
+
+  const handleAddComment = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     const content = newComment.trim();
@@ -198,7 +251,9 @@ function IssueDetailsContent() {
       setNewComment("");
     } catch (err) {
       setCommentError(
-        err instanceof Error ? err.message : "Unable to add comment.",
+        err instanceof Error
+          ? err.message
+          : "Unable to add comment."
       );
     } finally {
       setSubmitting(false);
@@ -218,15 +273,17 @@ function IssueDetailsContent() {
 
       setComments((previous) =>
         previous.map((comment) =>
-          comment._id === commentId ? response.data : comment,
-        ),
+          comment._id === commentId ? response.data : comment
+        )
       );
 
       setEditingId(null);
       setEditingContent("");
     } catch (err) {
       setCommentError(
-        err instanceof Error ? err.message : "Unable to update comment.",
+        err instanceof Error
+          ? err.message
+          : "Unable to update comment."
       );
     } finally {
       setSavingEdit(false);
@@ -237,7 +294,7 @@ function IssueDetailsContent() {
     if (deletingId) return;
 
     const confirmed = window.confirm(
-      "Are you sure you want to delete this comment?",
+      "Are you sure you want to delete this comment?"
     );
 
     if (!confirmed) return;
@@ -249,11 +306,13 @@ function IssueDetailsContent() {
       await deleteComment(commentId);
 
       setComments((previous) =>
-        previous.filter((comment) => comment._id !== commentId),
+        previous.filter((comment) => comment._id !== commentId)
       );
     } catch (err) {
       setCommentError(
-        err instanceof Error ? err.message : "Unable to delete comment.",
+        err instanceof Error
+          ? err.message
+          : "Unable to delete comment."
       );
     } finally {
       setDeletingId(null);
@@ -308,7 +367,9 @@ function IssueDetailsContent() {
 
         <div className="mt-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
           <div>
-            <p className="text-sm font-semibold text-indigo-600">{issue.key}</p>
+            <p className="text-sm font-semibold text-indigo-600">
+              {issue.key}
+            </p>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
               {issue.title}
             </h1>
@@ -413,7 +474,6 @@ function IssueDetailsContent() {
                   <div className="space-y-6">
                     {comments.map((comment) => {
                       const isOwner = comment.authorId === currentUserId;
-
                       const isEditing = editingId === comment._id;
                       const isDeleting = deletingId === comment._id;
 
@@ -538,30 +598,93 @@ function IssueDetailsContent() {
                 )}
               </div>
             </section>
+
             <ActivityTimeline issueId={issue._id} />
           </div>
 
           <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6">
-            <h2 className="text-base font-semibold">Issue information</h2>
+            <div className="flex items-center gap-2">
+              <Settings2 size={18} className="text-indigo-600" />
+              <h2 className="text-base font-semibold">Issue information</h2>
+            </div>
 
             <div className="mt-6 space-y-6">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Priority
                 </p>
-                <div className="mt-2">
-                  <PriorityBadge priority={issue.priority} />
-                </div>
+
+                {canUpdateIssue ? (
+                  <select
+                    value={issue.priority}
+                    disabled={updatingIssue}
+                    onChange={(event) =>
+                      void handleIssueUpdate(
+                        "priority",
+                        event.target.value as IssuePriority
+                      )
+                    }
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold capitalize text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                ) : (
+                  <div className="mt-2">
+                    <PriorityBadge priority={issue.priority} />
+                  </div>
+                )}
               </div>
 
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Status
                 </p>
-                <div className="mt-2">
-                  <StatusBadge status={issue.status} />
-                </div>
+
+                {canUpdateIssue ? (
+                  <select
+                    value={issue.status}
+                    disabled={updatingIssue}
+                    onChange={(event) =>
+                      void handleIssueUpdate(
+                        "status",
+                        event.target.value as IssueStatus
+                      )
+                    }
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
+                  >
+                    <option value="open">Open</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                ) : (
+                  <div className="mt-2">
+                    <StatusBadge status={issue.status} />
+                  </div>
+                )}
               </div>
+
+              {updatingIssue && (
+                <p className="flex items-center gap-2 text-xs text-indigo-600">
+                  <Loader2 size={14} className="animate-spin" />
+                  Updating issue...
+                </p>
+              )}
+
+              {issueUpdateError && (
+                <p role="alert" className="text-xs text-rose-600">
+                  {issueUpdateError}
+                </p>
+              )}
+
+              {issueUpdateSuccess && (
+                <p role="status" className="text-xs text-emerald-600">
+                  {issueUpdateSuccess}
+                </p>
+              )}
 
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
