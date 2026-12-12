@@ -1,8 +1,10 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { api } from "@/lib/api";
 import { getIssues } from "@/services/issue.service";
 import type { Activity, Issue } from "@/types/issue";
 
@@ -150,7 +152,9 @@ function StatusBadge({ status }: { status: string }) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}
+      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
+        styles[status] || "bg-slate-100 text-slate-600"
+      }`}
     >
       {labels[status] || status}
     </span>
@@ -202,6 +206,9 @@ export default function Home() {
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
+
   const filteredIssues = issues
     .filter((issue) => {
       const query = searchQuery.trim().toLowerCase();
@@ -226,6 +233,26 @@ export default function Home() {
       return sortOrder === "newest" ? second - first : first - second;
     });
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredIssues.length / itemsPerPage),
+  );
+
+  const paginatedIssues = filteredIssues.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage,
+  );
+
+  const startItem =
+    filteredIssues.length === 0
+      ? 0
+      : (currentPage - 1) * itemsPerPage + 1;
+
+  const endItem = Math.min(
+    currentPage * itemsPerPage,
+    filteredIssues.length,
+  );
+
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     statusFilter !== "all" ||
@@ -238,6 +265,11 @@ export default function Home() {
     setPriorityFilter("all");
     setSortOrder("newest");
   };
+
+  // Return to the first page whenever search, filters or sorting changes.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, priorityFilter, sortOrder]);
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -262,19 +294,16 @@ export default function Home() {
         const issueList = response.data || [];
         setIssues(issueList);
 
-        // The current activity API returns activity for one issue at a time.
-        // Load activity for the latest 10 issues to avoid excessive requests.
+        // Load activity for the latest 10 issues.
         const recentIssues = issueList.slice(0, 10);
 
         const activityResults = await Promise.allSettled(
           recentIssues.map(async (issue) => {
-            const result = await import("@/lib/api").then(({ api }) =>
-              api.request<{
-                success: boolean;
-                count: number;
-                data: Activity[];
-              }>(`/activities/issues/${issue._id}`),
-            );
+            const result = await api.request<{
+              success: boolean;
+              count: number;
+              data: Activity[];
+            }>(`/activities/issues/${issue._id}`);
 
             return (result.data || []).map((activity) => ({
               ...activity,
@@ -296,7 +325,8 @@ export default function Home() {
           .flatMap((result) => result.value)
           .sort(
             (a, b) =>
-              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+              new Date(b.createdAt).getTime() -
+              new Date(a.createdAt).getTime(),
           );
 
         setActivities(combinedActivities.slice(0, 4));
@@ -344,6 +374,7 @@ export default function Home() {
   }
 
   const userName = session.user.name || "Account";
+
   const initials = userName
     .split(" ")
     .filter(Boolean)
@@ -354,12 +385,15 @@ export default function Home() {
 
   const totalIssues = issues.length;
   const openIssues = issues.filter((issue) => issue.status === "open").length;
+
   const inProgressIssues = issues.filter(
     (issue) => issue.status === "in_progress",
   ).length;
+
   const resolvedIssues = issues.filter(
     (issue) => issue.status === "resolved" || issue.status === "closed",
   ).length;
+
   const otherIssues =
     totalIssues - openIssues - inProgressIssues - resolvedIssues;
 
@@ -394,6 +428,7 @@ export default function Home() {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500">
             <Icon name="issues" size={21} />
           </div>
+
           <span className="text-lg font-semibold tracking-tight">
             issueflow<span className="text-indigo-400">.</span>
           </span>
@@ -450,6 +485,7 @@ export default function Home() {
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               System operational
             </div>
+
             <p className="mt-2 text-xs leading-5 text-slate-500">
               Your workspace is running smoothly.
             </p>
@@ -489,6 +525,7 @@ export default function Home() {
 
           <div className="flex items-center gap-3">
             <button
+              type="button"
               aria-label="Search"
               className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 sm:flex"
             >
@@ -496,6 +533,7 @@ export default function Home() {
             </button>
 
             <button
+              type="button"
               aria-label="Notifications"
               className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
             >
@@ -513,9 +551,11 @@ export default function Home() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-sm text-slate-500">{today}</p>
+
               <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[28px]">
                 Good afternoon, {userName} <span>✦</span>
               </h2>
+
               <p className="mt-1 text-sm text-slate-500">
                 Here&apos;s what&apos;s happening across your workspace.
               </p>
@@ -545,6 +585,7 @@ export default function Home() {
               icon="issues"
               iconBg="bg-indigo-50 text-indigo-600"
             />
+
             <StatCard
               label="Open issues"
               value={isLoadingIssues ? "..." : String(openIssues)}
@@ -552,6 +593,7 @@ export default function Home() {
               icon="inbox"
               iconBg="bg-blue-50 text-blue-600"
             />
+
             <StatCard
               label="In progress"
               value={isLoadingIssues ? "..." : String(inProgressIssues)}
@@ -559,6 +601,7 @@ export default function Home() {
               icon="clock"
               iconBg="bg-violet-50 text-violet-600"
             />
+
             <StatCard
               label="Resolved"
               value={isLoadingIssues ? "..." : String(resolvedIssues)}
@@ -684,7 +727,7 @@ export default function Home() {
                         </td>
                       </tr>
                     ) : (
-                      filteredIssues.map((issue) => (
+                      paginatedIssues.map((issue) => (
                         <tr
                           key={issue._id}
                           onClick={() => router.push(`/issues/${issue._id}`)}
@@ -702,9 +745,11 @@ export default function Home() {
                             <p className="text-xs font-medium text-indigo-600">
                               {issue.key}
                             </p>
+
                             <p className="mt-1 text-sm font-medium text-slate-800">
                               {issue.title}
                             </p>
+
                             <p className="mt-1 max-w-[260px] truncate text-xs text-slate-400">
                               {issue.description}
                             </p>
@@ -756,19 +801,45 @@ export default function Home() {
                 </table>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
+              {/* Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 px-5 py-4">
                 <span className="text-xs text-slate-400">
-                  Showing {filteredIssues.length} of {totalIssues} issues
+                  Showing {startItem}-{endItem} of {filteredIssues.length}{" "}
+                  issues
                 </span>
-                {hasActiveFilters && (
+
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={clearFilters}
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                    onClick={() =>
+                      setCurrentPage((page) => Math.max(1, page - 1))
+                    }
+                    disabled={currentPage === 1 || filteredIssues.length === 0}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Reset filters
+                    Previous
                   </button>
-                )}
+
+                  <span className="whitespace-nowrap px-2 text-xs text-slate-500">
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentPage((page) =>
+                        Math.min(totalPages, page + 1),
+                      )
+                    }
+                    disabled={
+                      currentPage >= totalPages ||
+                      filteredIssues.length === 0
+                    }
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             </section>
 
@@ -781,6 +852,7 @@ export default function Home() {
                       Current workspace overview
                     </p>
                   </div>
+
                   <Icon name="dots" size={19} />
                 </div>
 
@@ -814,6 +886,7 @@ export default function Home() {
                           <span className={`h-2 w-2 rounded-full ${color}`} />
                           {label}
                         </span>
+
                         <span className="font-semibold text-slate-800">
                           {value}
                         </span>
@@ -831,7 +904,11 @@ export default function Home() {
                       Latest recorded updates
                     </p>
                   </div>
-                  <button className="text-xs font-medium text-indigo-600">
+
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-indigo-600"
+                  >
                     See all
                   </button>
                 </div>
@@ -862,6 +939,7 @@ export default function Home() {
                               {activity.issueKey}
                             </span>
                           </p>
+
                           <p className="mt-1 text-[11px] text-slate-400">
                             {activity.details} ·{" "}
                             {formatRelativeTime(activity.createdAt)}
