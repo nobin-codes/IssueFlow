@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -11,9 +11,11 @@ import {
   Code2,
   Loader2,
   LogOut,
+  Search,
   ShieldCheck,
   Users,
   UserRoundPlus,
+  X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -31,6 +33,8 @@ export default function DeveloperManagementPage() {
   const [developers, setDevelopers] = useState<Developer[]>([]);
   const [loading, setLoading] = useState(true);
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [developerSearch, setDeveloperSearch] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -42,6 +46,8 @@ export default function DeveloperManagementPage() {
       ).role
     : undefined;
 
+  const userId = session?.user?.id;
+
   useEffect(() => {
     if (!isPending && !session) {
       router.replace("/login");
@@ -49,9 +55,7 @@ export default function DeveloperManagementPage() {
   }, [isPending, session, router]);
 
   useEffect(() => {
-    if (isPending || !session || userRole !== "admin") {
-      return;
-    }
+    if (isPending || !userId || userRole !== "admin") return;
 
     let cancelled = false;
 
@@ -75,9 +79,7 @@ export default function DeveloperManagementPage() {
             : "Unable to load user accounts.",
         );
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     }
 
@@ -86,7 +88,31 @@ export default function DeveloperManagementPage() {
     return () => {
       cancelled = true;
     };
-  }, [isPending, session, userRole]);
+  }, [isPending, userId, userRole]);
+
+  const filteredCustomers = useMemo(() => {
+    const query = customerSearch.trim().toLowerCase();
+
+    if (!query) return customers;
+
+    return customers.filter(
+      (customer) =>
+        customer.name.toLowerCase().includes(query) ||
+        customer.email.toLowerCase().includes(query),
+    );
+  }, [customers, customerSearch]);
+
+  const filteredDevelopers = useMemo(() => {
+    const query = developerSearch.trim().toLowerCase();
+
+    if (!query) return developers;
+
+    return developers.filter(
+      (developer) =>
+        developer.name.toLowerCase().includes(query) ||
+        developer.email.toLowerCase().includes(query),
+    );
+  }, [developers, developerSearch]);
 
   const handlePromote = async (customer: Developer) => {
     if (promotingId) return;
@@ -140,10 +166,7 @@ export default function DeveloperManagementPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
         <div className="text-center">
-          <Loader2
-            className="mx-auto animate-spin text-indigo-600"
-            size={30}
-          />
+          <Loader2 className="mx-auto animate-spin text-indigo-600" size={30} />
           <p className="mt-3 text-sm text-slate-500">
             Checking your session...
           </p>
@@ -256,7 +279,6 @@ export default function DeveloperManagementPage() {
               </p>
               <Users className="text-indigo-600" size={20} />
             </div>
-
             <p className="mt-4 text-3xl font-semibold">
               {loading ? "—" : customers.length}
             </p>
@@ -269,7 +291,6 @@ export default function DeveloperManagementPage() {
               </p>
               <Code2 className="text-emerald-600" size={20} />
             </div>
-
             <p className="mt-4 text-3xl font-semibold">
               {loading ? "—" : developers.length}
             </p>
@@ -310,24 +331,55 @@ export default function DeveloperManagementPage() {
             </span>
           </div>
 
+          <div className="border-b border-slate-100 p-5">
+            <div className="relative">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={customerSearch}
+                onChange={(event) => setCustomerSearch(event.target.value)}
+                placeholder="Search customers by name or email..."
+                aria-label="Search customers"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+              />
+              {customerSearch && (
+                <button
+                  type="button"
+                  onClick={() => setCustomerSearch("")}
+                  aria-label="Clear customer search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
           {loading ? (
             <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-500">
               <Loader2 size={19} className="animate-spin text-indigo-600" />
               Loading accounts...
             </div>
-          ) : customers.length === 0 ? (
+          ) : filteredCustomers.length === 0 ? (
             <div className="px-5 py-16 text-center">
               <Users className="mx-auto text-slate-300" size={32} />
               <p className="mt-3 text-sm font-medium text-slate-700">
-                No customer accounts available
+                {customerSearch
+                  ? "No matching customers found"
+                  : "No customer accounts available"}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Newly registered customer accounts will appear here.
+                {customerSearch
+                  ? "Try another name or email address."
+                  : "Newly registered customer accounts will appear here."}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {customers.map((customer) => (
+              {filteredCustomers.map((customer) => (
                 <div
                   key={customer.id}
                   className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-slate-50/70"
@@ -380,24 +432,55 @@ export default function DeveloperManagementPage() {
             </p>
           </div>
 
+          <div className="border-b border-slate-100 p-5">
+            <div className="relative">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={developerSearch}
+                onChange={(event) => setDeveloperSearch(event.target.value)}
+                placeholder="Search developers by name or email..."
+                aria-label="Search developers"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+              />
+              {developerSearch && (
+                <button
+                  type="button"
+                  onClick={() => setDeveloperSearch("")}
+                  aria-label="Clear developer search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
           {loading ? (
             <div className="flex items-center justify-center gap-3 py-12 text-sm text-slate-500">
               <Loader2 size={19} className="animate-spin text-indigo-600" />
               Loading developers...
             </div>
-          ) : developers.length === 0 ? (
+          ) : filteredDevelopers.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <Code2 className="mx-auto text-slate-300" size={30} />
               <p className="mt-3 text-sm font-medium text-slate-700">
-                No developers yet
+                {developerSearch
+                  ? "No matching developers found"
+                  : "No developers yet"}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Promote a customer account to build your team.
+                {developerSearch
+                  ? "Try another name or email address."
+                  : "Promote a customer account to build your team."}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {developers.map((developer) => (
+              {filteredDevelopers.map((developer) => (
                 <div
                   key={developer.id}
                   className="flex items-center gap-3 px-5 py-4"
