@@ -1,79 +1,11 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-
-const issues = [
-  {
-    id: "IF-0248",
-    title: "Dashboard charts are not updating",
-    description: "Analytics data remains unchanged after refreshing.",
-    status: "In Progress",
-    priority: "High",
-    initials: "AR",
-    color: "bg-violet-100 text-violet-700",
-    time: "12 min ago",
-  },
-  {
-    id: "IF-0247",
-    title: "Unable to reset account password",
-    description: "Reset link returns an invalid token error.",
-    status: "Open",
-    priority: "Urgent",
-    initials: "SK",
-    color: "bg-amber-100 text-amber-700",
-    time: "38 min ago",
-  },
-  {
-    id: "IF-0246",
-    title: "Mobile navigation overlaps content",
-    description: "Navigation drawer covers the page on smaller screens.",
-    status: "In Review",
-    priority: "Medium",
-    initials: "MN",
-    color: "bg-emerald-100 text-emerald-700",
-    time: "1 hour ago",
-  },
-  {
-    id: "IF-0245",
-    title: "Profile image upload fails",
-    description: "Large images fail during profile updates.",
-    status: "Resolved",
-    priority: "Low",
-    initials: "JD",
-    color: "bg-rose-100 text-rose-700",
-    time: "3 hours ago",
-  },
-];
-
-const activities = [
-  {
-    initials: "AR",
-    color: "bg-violet-100 text-violet-700",
-    title: "Alex Rivera",
-    action: "updated the status of",
-    target: "IF-0248",
-    time: "12 min ago",
-  },
-  {
-    initials: "SK",
-    color: "bg-amber-100 text-amber-700",
-    title: "Sarah Kim",
-    action: "reported a new issue",
-    target: "IF-0247",
-    time: "38 min ago",
-  },
-  {
-    initials: "MN",
-    color: "bg-emerald-100 text-emerald-700",
-    title: "Marcus Nguyen",
-    action: "added a comment to",
-    target: "IF-0246",
-    time: "1 hour ago",
-  },
-];
+import { getIssues } from "@/services/issue.service";
+import type { Activity, Issue } from "@/types/issue";
 
 function Icon({
   name,
@@ -146,11 +78,7 @@ function Icon({
         <path d="M10 21h4" />
       </>
     ),
-    plus: (
-      <>
-        <path d="M12 5v14M5 12h14" />
-      </>
-    ),
+    plus: <path d="M12 5v14M5 12h14" />,
     dots: (
       <>
         <circle cx="5" cy="12" r="1" />
@@ -164,16 +92,8 @@ function Icon({
         <path d="M12 7v5l3 2" />
       </>
     ),
-    check: (
-      <>
-        <path d="m5 12 4 4L19 6" />
-      </>
-    ),
-    filter: (
-      <>
-        <path d="M4 7h16M7 12h10M10 17h4" />
-      </>
-    ),
+    check: <path d="m5 12 4 4L19 6" />,
+    filter: <path d="M4 7h16M7 12h10M10 17h4" />,
     logout: (
       <>
         <path d="M10 17l5-5-5-5" />
@@ -203,9 +123,7 @@ function StatCard({
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-slate-500">{label}</p>
-        <div
-          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}
-        >
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}>
           <Icon name={icon} size={19} />
         </div>
       </div>
@@ -214,42 +132,153 @@ function StatCard({
         <h3 className="text-3xl font-semibold tracking-tight text-slate-900">
           {value}
         </h3>
-        <span className="text-xs font-medium text-emerald-600">
-          {change}
-        </span>
+        <span className="text-xs font-medium text-slate-400">{change}</span>
       </div>
     </div>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
+  const labels: Record<string, string> = {
+    open: "Open",
+    in_progress: "In Progress",
+    resolved: "Resolved",
+    closed: "Closed",
+  };
+
   const styles: Record<string, string> = {
-    Open: "bg-blue-50 text-blue-700",
-    "In Progress": "bg-violet-50 text-violet-700",
-    "In Review": "bg-amber-50 text-amber-700",
-    Resolved: "bg-emerald-50 text-emerald-700",
+    open: "bg-blue-50 text-blue-700",
+    in_progress: "bg-violet-50 text-violet-700",
+    resolved: "bg-emerald-50 text-emerald-700",
+    closed: "bg-slate-100 text-slate-600",
   };
 
   return (
-    <span
-      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
-        styles[status] || "bg-slate-100 text-slate-600"
-      }`}
-    >
-      {status}
+    <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}>
+      {labels[status] || status}
     </span>
   );
+}
+
+function formatRelativeTime(date: string) {
+  const timestamp = new Date(date).getTime();
+
+  if (Number.isNaN(timestamp)) return "Recently";
+
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
+
+  return new Date(date).toLocaleDateString();
+}
+
+function activityLabel(action: Activity["action"]) {
+  const labels: Record<Activity["action"], string> = {
+    issue_created: "created an issue",
+    status_changed: "updated an issue status",
+    priority_changed: "changed an issue priority",
+    assignment_changed: "changed an issue assignment",
+    comment_added: "added a comment",
+    comment_updated: "updated a comment",
+    comment_deleted: "deleted a comment",
+  };
+
+  return labels[action] || "updated an issue";
 }
 
 export default function Home() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
 
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [activities, setActivities] = useState<
+    (Activity & { issueKey: string })[]
+  >([]);
+  const [isLoadingIssues, setIsLoadingIssues] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+
   useEffect(() => {
     if (!isPending && !session) {
       router.replace("/login");
     }
   }, [isPending, session, router]);
+
+  useEffect(() => {
+    if (isPending || !session) return;
+
+    let cancelled = false;
+
+    const loadDashboard = async () => {
+      setIsLoadingIssues(true);
+      setDashboardError("");
+
+      try {
+        const response = await getIssues();
+
+        if (cancelled) return;
+
+        const issueList = response.data || [];
+        setIssues(issueList);
+
+        // The current activity API returns activity for one issue at a time.
+        // Load activity for the latest 10 issues to avoid excessive requests.
+        const recentIssues = issueList.slice(0, 10);
+
+        const activityResults = await Promise.allSettled(
+          recentIssues.map(async (issue) => {
+            const result = await import("@/lib/api").then(({ api }) =>
+              api.request<{
+                success: boolean;
+                count: number;
+                data: Activity[];
+              }>(`/activities/issues/${issue._id}`)
+            );
+
+            return (result.data || []).map((activity) => ({
+              ...activity,
+              issueKey: issue.key,
+            }));
+          })
+        );
+
+        if (cancelled) return;
+
+        const combinedActivities = activityResults
+          .filter(
+            (result): result is PromiseFulfilledResult<
+              (Activity & { issueKey: string })[]
+            > => result.status === "fulfilled"
+          )
+          .flatMap((result) => result.value)
+          .sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() -
+              new Date(a.createdAt).getTime()
+          );
+
+        setActivities(combinedActivities.slice(0, 4));
+      } catch (error) {
+        if (!cancelled) {
+          setDashboardError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load dashboard data."
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoadingIssues(false);
+      }
+    };
+
+    void loadDashboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, session]);
 
   const handleSignOut = async () => {
     try {
@@ -266,9 +295,7 @@ export default function Home() {
       <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
         <div className="text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
-          <p className="mt-4 text-sm text-slate-500">
-            Checking your session...
-          </p>
+          <p className="mt-4 text-sm text-slate-500">Checking your session...</p>
         </div>
       </main>
     );
@@ -282,6 +309,38 @@ export default function Home() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const totalIssues = issues.length;
+  const openIssues = issues.filter((issue) => issue.status === "open").length;
+  const inProgressIssues = issues.filter((issue) => issue.status === "in_progress").length;
+  const resolvedIssues = issues.filter(
+    (issue) => issue.status === "resolved" || issue.status === "closed"
+  ).length;
+  const otherIssues = totalIssues - openIssues - inProgressIssues - resolvedIssues;
+
+  const percentage = (count: number) =>
+    totalIssues === 0 ? 0 : (count / totalIssues) * 100;
+
+  const resolvedEnd = percentage(resolvedIssues);
+  const progressEnd = resolvedEnd + percentage(inProgressIssues);
+  const openEnd = progressEnd + percentage(openIssues);
+
+  const chartBackground =
+    totalIssues === 0
+      ? "#e2e8f0"
+      : `conic-gradient(
+          #6366f1 0% ${resolvedEnd}%,
+          #a78bfa ${resolvedEnd}% ${progressEnd}%,
+          #fbbf24 ${progressEnd}% ${openEnd}%,
+          #e2e8f0 ${openEnd}% 100%
+        )`;
+
+  const today = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900 lg:flex">
@@ -321,7 +380,7 @@ export default function Home() {
 
                 {label === "All issues" && (
                   <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[11px]">
-                    24
+                    {totalIssues}
                   </span>
                 )}
               </div>
@@ -358,9 +417,7 @@ export default function Home() {
 
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{userName}</p>
-              <p className="truncate text-xs text-slate-500">
-                {session.user.email}
-              </p>
+              <p className="truncate text-xs text-slate-500">{session.user.email}</p>
             </div>
 
             <button
@@ -408,9 +465,7 @@ export default function Home() {
         <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="text-sm text-slate-500">
-                Thursday, December 10, 2026
-              </p>
+              <p className="text-sm text-slate-500">{today}</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[28px]">
                 Good afternoon, {userName} <span>✦</span>
               </h2>
@@ -425,32 +480,38 @@ export default function Home() {
             </button>
           </div>
 
+          {dashboardError && (
+            <div className="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {dashboardError}
+            </div>
+          )}
+
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Total issues"
-              value="248"
-              change="+12.5% this month"
+              value={isLoadingIssues ? "..." : String(totalIssues)}
+              change="In your workspace"
               icon="issues"
               iconBg="bg-indigo-50 text-indigo-600"
             />
             <StatCard
               label="Open issues"
-              value="36"
-              change="8 need attention"
+              value={isLoadingIssues ? "..." : String(openIssues)}
+              change="Awaiting attention"
               icon="inbox"
               iconBg="bg-blue-50 text-blue-600"
             />
             <StatCard
               label="In progress"
-              value="18"
-              change="Across 6 projects"
+              value={isLoadingIssues ? "..." : String(inProgressIssues)}
+              change="Currently being worked on"
               icon="clock"
               iconBg="bg-violet-50 text-violet-600"
             />
             <StatCard
               label="Resolved"
-              value="194"
-              change="+18 this week"
+              value={isLoadingIssues ? "..." : String(resolvedIssues)}
+              change="Resolved or closed"
               icon="check"
               iconBg="bg-emerald-50 text-emerald-600"
             />
@@ -462,7 +523,7 @@ export default function Home() {
                 <div>
                   <h3 className="font-semibold">Recent issues</h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    A snapshot of your latest activity.
+                    Your latest reported issues.
                   </p>
                 </div>
 
@@ -485,61 +546,75 @@ export default function Home() {
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {issues.map((issue) => (
-                      <tr
-                        key={issue.id}
-                        className="transition hover:bg-slate-50/70"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="text-xs font-medium text-indigo-600">
-                            {issue.id}
-                          </p>
-                          <p className="mt-1 text-sm font-medium text-slate-800">
-                            {issue.title}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {issue.description}
-                          </p>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <StatusBadge status={issue.status} />
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <span
-                            className={`text-xs font-medium ${
-                              issue.priority === "Urgent"
-                                ? "text-rose-600"
-                                : issue.priority === "High"
-                                  ? "text-orange-600"
-                                  : "text-slate-500"
-                            }`}
-                          >
-                            {issue.priority}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div
-                            className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold ${issue.color}`}
-                          >
-                            {issue.initials}
-                          </div>
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-400">
-                          {issue.time}
+                    {isLoadingIssues ? (
+                      <tr>
+                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
+                          Loading issues...
                         </td>
                       </tr>
-                    ))}
+                    ) : issues.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
+                          No issues found. Create your first issue to get started.
+                        </td>
+                      </tr>
+                    ) : (
+                      issues.slice(0, 4).map((issue) => (
+                        <tr key={issue._id} className="transition hover:bg-slate-50/70">
+                          <td className="px-5 py-4">
+                            <p className="text-xs font-medium text-indigo-600">{issue.key}</p>
+                            <p className="mt-1 text-sm font-medium text-slate-800">{issue.title}</p>
+                            <p className="mt-1 max-w-[260px] truncate text-xs text-slate-400">
+                              {issue.description}
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <StatusBadge status={issue.status} />
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <span
+                              className={`text-xs font-medium ${
+                                issue.priority === "critical"
+                                  ? "text-rose-600"
+                                  : issue.priority === "high"
+                                    ? "text-orange-600"
+                                    : issue.priority === "medium"
+                                      ? "text-amber-600"
+                                      : "text-slate-500"
+                              }`}
+                            >
+                              {issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1)}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            {issue.assignedToId ? (
+                              <span
+                                title={issue.assignedToId}
+                                className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700"
+                              >
+                                {issue.assignedToId.slice(0, 2).toUpperCase()}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-400">Unassigned</span>
+                            )}
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-400">
+                            {formatRelativeTime(issue.updatedAt)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
 
               <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
                 <span className="text-xs text-slate-400">
-                  Showing 4 of 248 issues
+                  Showing {Math.min(issues.length, 4)} of {totalIssues} issues
                 </span>
                 <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
                   View all issues →
@@ -562,37 +637,27 @@ export default function Home() {
                 <div className="mt-6 flex items-center gap-6">
                   <div
                     className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full"
-                    style={{
-                      background:
-                        "conic-gradient(#6366f1 0% 78%, #a78bfa 78% 85%, #fbbf24 85% 93%, #e2e8f0 93% 100%)",
-                    }}
+                    style={{ background: chartBackground }}
                   >
                     <div className="flex h-[94px] w-[94px] flex-col items-center justify-center rounded-full bg-white">
-                      <span className="text-2xl font-semibold">248</span>
-                      <span className="text-[10px] text-slate-400">
-                        Total issues
-                      </span>
+                      <span className="text-2xl font-semibold">{totalIssues}</span>
+                      <span className="text-[10px] text-slate-400">Total issues</span>
                     </div>
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-3">
                     {[
-                      ["Resolved", "194", "bg-indigo-500"],
-                      ["In progress", "18", "bg-violet-400"],
-                      ["Open", "20", "bg-amber-400"],
-                      ["Other", "16", "bg-slate-300"],
+                      ["Resolved", resolvedIssues, "bg-indigo-500"],
+                      ["In progress", inProgressIssues, "bg-violet-400"],
+                      ["Open", openIssues, "bg-amber-400"],
+                      ["Other", otherIssues, "bg-slate-300"],
                     ].map(([label, value, color]) => (
-                      <div
-                        key={label}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
+                      <div key={String(label)} className="flex items-center justify-between gap-2 text-xs">
                         <span className="flex items-center gap-2 text-slate-500">
                           <span className={`h-2 w-2 rounded-full ${color}`} />
                           {label}
                         </span>
-                        <span className="font-semibold text-slate-800">
-                          {value}
-                        </span>
+                        <span className="font-semibold text-slate-800">{value}</span>
                       </div>
                     ))}
                   </div>
@@ -604,7 +669,7 @@ export default function Home() {
                   <div>
                     <h3 className="font-semibold">Recent activity</h3>
                     <p className="mt-1 text-xs text-slate-500">
-                      Latest team updates
+                      Latest recorded updates
                     </p>
                   </div>
                   <button className="text-xs font-medium text-indigo-600">
@@ -613,30 +678,34 @@ export default function Home() {
                 </div>
 
                 <div className="mt-5 space-y-5">
-                  {activities.map((activity) => (
-                    <div key={activity.target} className="flex gap-3">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${activity.color}`}
-                      >
-                        {activity.initials}
-                      </div>
+                  {isLoadingIssues ? (
+                    <p className="text-xs text-slate-400">Loading activity...</p>
+                  ) : activities.length === 0 ? (
+                    <p className="text-xs text-slate-400">No activity recorded yet.</p>
+                  ) : (
+                    activities.map((activity) => (
+                      <div key={activity._id} className="flex gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">
+                          IF
+                        </div>
 
-                      <div className="min-w-0">
-                        <p className="text-xs leading-5 text-slate-600">
-                          <span className="font-semibold text-slate-800">
-                            {activity.title}
-                          </span>{" "}
-                          {activity.action}{" "}
-                          <span className="font-medium text-indigo-600">
-                            {activity.target}
-                          </span>
-                        </p>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          {activity.time}
-                        </p>
+                        <div className="min-w-0">
+                          <p className="text-xs leading-5 text-slate-600">
+                            <span className="font-semibold text-slate-800">
+                              A team member
+                            </span>{" "}
+                            {activityLabel(activity.action)}{" "}
+                            <span className="font-medium text-indigo-600">
+                              {activity.issueKey}
+                            </span>
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-400">
+                            {activity.details} · {formatRelativeTime(activity.createdAt)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </section>
             </div>
