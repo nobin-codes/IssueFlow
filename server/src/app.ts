@@ -5,6 +5,8 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import healthRoutes from "./routes/health.routes.js";
 import issueRoutes from "./routes/issue.routes.js";
+import commentRoutes from "./routes/comment.routes.js";
+import activityRoutes from "./routes/activity.routes.js";
 
 const app = express();
 
@@ -24,5 +26,7 @@ app.use(express.urlencoded({ extended: true }));
 // API routes
 app.use("/api/health", healthRoutes);
 app.use("/api/issues", issueRoutes);
+app.use("/api/comments", commentRoutes);
+app.use("/api/activities", activityRoutes);
 
 export default app;
