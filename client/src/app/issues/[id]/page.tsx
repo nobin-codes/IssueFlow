@@ -1,9 +1,9 @@
-
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import ActivityTimeline from "@/components/issues/ActivityTimeline";
 import {
   ArrowLeft,
   CalendarDays,
@@ -129,7 +129,7 @@ function IssueDetailsContent() {
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to load issue details."
+              : "Unable to load issue details.",
           );
         }
       } finally {
@@ -164,9 +164,7 @@ function IssueDetailsContent() {
       } catch (err) {
         if (!cancelled) {
           setCommentError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load comments."
+            err instanceof Error ? err.message : "Unable to load comments.",
           );
         }
       } finally {
@@ -183,9 +181,7 @@ function IssueDetailsContent() {
     };
   }, [isPending, session, params.id]);
 
-  const handleAddComment = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
+  const handleAddComment = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const content = newComment.trim();
@@ -202,9 +198,7 @@ function IssueDetailsContent() {
       setNewComment("");
     } catch (err) {
       setCommentError(
-        err instanceof Error
-          ? err.message
-          : "Unable to add comment."
+        err instanceof Error ? err.message : "Unable to add comment.",
       );
     } finally {
       setSubmitting(false);
@@ -224,17 +218,15 @@ function IssueDetailsContent() {
 
       setComments((previous) =>
         previous.map((comment) =>
-          comment._id === commentId ? response.data : comment
-        )
+          comment._id === commentId ? response.data : comment,
+        ),
       );
 
       setEditingId(null);
       setEditingContent("");
     } catch (err) {
       setCommentError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update comment."
+        err instanceof Error ? err.message : "Unable to update comment.",
       );
     } finally {
       setSavingEdit(false);
@@ -245,7 +237,7 @@ function IssueDetailsContent() {
     if (deletingId) return;
 
     const confirmed = window.confirm(
-      "Are you sure you want to delete this comment?"
+      "Are you sure you want to delete this comment?",
     );
 
     if (!confirmed) return;
@@ -257,13 +249,11 @@ function IssueDetailsContent() {
       await deleteComment(commentId);
 
       setComments((previous) =>
-        previous.filter((comment) => comment._id !== commentId)
+        previous.filter((comment) => comment._id !== commentId),
       );
     } catch (err) {
       setCommentError(
-        err instanceof Error
-          ? err.message
-          : "Unable to delete comment."
+        err instanceof Error ? err.message : "Unable to delete comment.",
       );
     } finally {
       setDeletingId(null);
@@ -318,9 +308,7 @@ function IssueDetailsContent() {
 
         <div className="mt-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
           <div>
-            <p className="text-sm font-semibold text-indigo-600">
-              {issue.key}
-            </p>
+            <p className="text-sm font-semibold text-indigo-600">{issue.key}</p>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
               {issue.title}
             </h1>
@@ -346,9 +334,7 @@ function IssueDetailsContent() {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <MessageSquare size={19} className="text-indigo-600" />
-                  <h2 className="text-base font-semibold">
-                    Discussion
-                  </h2>
+                  <h2 className="text-base font-semibold">Discussion</h2>
                 </div>
 
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
@@ -426,8 +412,7 @@ function IssueDetailsContent() {
                 ) : (
                   <div className="space-y-6">
                     {comments.map((comment) => {
-                      const isOwner =
-                        comment.authorId === currentUserId;
+                      const isOwner = comment.authorId === currentUserId;
 
                       const isEditing = editingId === comment._id;
                       const isDeleting = deletingId === comment._id;
@@ -445,7 +430,9 @@ function IssueDetailsContent() {
 
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-slate-800">
-                                  {isOwner ? "You" : `User ${comment.authorId.slice(0, 8)}`}
+                                  {isOwner
+                                    ? "You"
+                                    : `User ${comment.authorId.slice(0, 8)}`}
                                 </p>
                                 <p className="mt-1 text-xs text-slate-400">
                                   {formatDate(comment.createdAt)}
@@ -480,7 +467,10 @@ function IssueDetailsContent() {
                                   className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                                 >
                                   {isDeleting ? (
-                                    <Loader2 size={15} className="animate-spin" />
+                                    <Loader2
+                                      size={15}
+                                      className="animate-spin"
+                                    />
                                   ) : (
                                     <Trash2 size={15} />
                                   )}
@@ -519,11 +509,16 @@ function IssueDetailsContent() {
                                   onClick={() =>
                                     void handleUpdateComment(comment._id)
                                   }
-                                  disabled={!editingContent.trim() || savingEdit}
+                                  disabled={
+                                    !editingContent.trim() || savingEdit
+                                  }
                                   className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
                                 >
                                   {savingEdit ? (
-                                    <Loader2 size={15} className="animate-spin" />
+                                    <Loader2
+                                      size={15}
+                                      className="animate-spin"
+                                    />
                                   ) : (
                                     <Save size={15} />
                                   )}
@@ -543,6 +538,7 @@ function IssueDetailsContent() {
                 )}
               </div>
             </section>
+            <ActivityTimeline issueId={issue._id} />
           </div>
 
           <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6">
