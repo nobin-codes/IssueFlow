@@ -1,6 +1,6 @@
-
 import type { RequestHandler } from "express";
 import { ObjectId } from "mongodb";
+import { mongoDb } from "../config/database.js";
 import {
   createIssueSchema,
   updateIssueSchema,
@@ -22,17 +22,11 @@ interface AuthenticatedUser {
 const getUser = (res: Parameters<RequestHandler>[1]) =>
   res.locals.user as AuthenticatedUser;
 
-const getIssueId = (
-  value: string | string[] | undefined
-): string => {
-  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+const getIssueId = (value: string | string[] | undefined): string => {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 };
 
-export const createIssueHandler: RequestHandler = async (
-  req,
-  res,
-  next
-) => {
+export const createIssueHandler: RequestHandler = async (req, res, next) => {
   try {
     const parsed = createIssueSchema.safeParse(req.body);
 
@@ -71,11 +65,7 @@ export const createIssueHandler: RequestHandler = async (
   }
 };
 
-export const getIssuesHandler: RequestHandler = async (
-  _req,
-  res,
-  next
-) => {
+export const getIssuesHandler: RequestHandler = async (_req, res, next) => {
   try {
     const user = getUser(res);
 
@@ -98,11 +88,7 @@ export const getIssuesHandler: RequestHandler = async (
   }
 };
 
-export const getIssueHandler: RequestHandler = async (
-  req,
-  res,
-  next
-) => {
+export const getIssueHandler: RequestHandler = async (req, res, next) => {
   try {
     const issueId = getIssueId(req.params.id);
     const issue = await getIssueById(issueId);
@@ -139,11 +125,7 @@ export const getIssueHandler: RequestHandler = async (
   }
 };
 
-export const updateIssueHandler: RequestHandler = async (
-  req,
-  res,
-  next
-) => {
+export const updateIssueHandler: RequestHandler = async (req, res, next) => {
   try {
     const parsed = updateIssueSchema.safeParse(req.body);
 
@@ -170,8 +152,7 @@ export const updateIssueHandler: RequestHandler = async (
 
     const canUpdate =
       user.role === "admin" ||
-      (user.role === "developer" &&
-        existingIssue.assignedToId === user.id);
+      (user.role === "developer" && existingIssue.assignedToId === user.id);
 
     if (!canUpdate) {
       res.status(403).json({
@@ -181,15 +162,38 @@ export const updateIssueHandler: RequestHandler = async (
       return;
     }
 
-    if (
-      user.role !== "admin" &&
-      parsed.data.assignedToId !== undefined
-    ) {
+    if (user.role !== "admin" && parsed.data.assignedToId !== undefined) {
       res.status(403).json({
         success: false,
         message: "Only admins can assign issues.",
       });
       return;
+    }
+
+    if (
+      parsed.data.assignedToId !== undefined &&
+      parsed.data.assignedToId !== null
+    ) {
+      if (!ObjectId.isValid(parsed.data.assignedToId)) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid developer ID.",
+        });
+        return;
+      }
+
+      const developer = await mongoDb.collection("user").findOne({
+        _id: new ObjectId(parsed.data.assignedToId),
+        role: "developer",
+      });
+
+      if (!developer) {
+        res.status(400).json({
+          success: false,
+          message: "Selected user is not a valid developer.",
+        });
+        return;
+      }
     }
 
     const issue = await updateIssue(issueId, parsed.data);
@@ -232,11 +236,9 @@ export const updateIssueHandler: RequestHandler = async (
       parsed.data.assignedToId !== undefined &&
       parsed.data.assignedToId !== existingIssue.assignedToId
     ) {
-      const previousAssignee =
-        existingIssue.assignedToId ?? "unassigned";
+      const previousAssignee = existingIssue.assignedToId ?? "unassigned";
 
-      const newAssignee =
-        parsed.data.assignedToId ?? "unassigned";
+      const newAssignee = parsed.data.assignedToId ?? "unassigned";
 
       await createActivity({
         issueId: activityIssueId,
@@ -256,11 +258,7 @@ export const updateIssueHandler: RequestHandler = async (
   }
 };
 
-export const deleteIssueHandler: RequestHandler = async (
-  req,
-  res,
-  next
-) => {
+export const deleteIssueHandler: RequestHandler = async (req, res, next) => {
   try {
     const user = getUser(res);
 

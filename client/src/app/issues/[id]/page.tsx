@@ -5,6 +5,9 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import ActivityTimeline from "@/components/issues/ActivityTimeline";
+import { getDevelopers } from "@/services/user.service";
+import type { Developer } from "@/types/user";
+
 import {
   ArrowLeft,
   CalendarDays,
@@ -19,22 +22,18 @@ import {
   Save,
   Settings2,
 } from "lucide-react";
+
 import { authClient } from "@/lib/auth-client";
-import {
-  getIssueById,
-  updateIssue,
-} from "@/services/issue.service";
+import { getIssueById, updateIssue } from "@/services/issue.service";
+
 import {
   getComments,
   createComment,
   updateComment,
   deleteComment,
 } from "@/services/comment.service";
-import type {
-  Issue,
-  IssueStatus,
-  IssuePriority,
-} from "@/types/issue";
+
+import type { Issue, IssueStatus, IssuePriority } from "@/types/issue";
 import type { Comment } from "@/types/comment";
 
 function formatDate(date: string) {
@@ -99,35 +98,90 @@ function IssueDetailsContent() {
 
   const [issue, setIssue] = useState<Issue | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [commentsLoading, setCommentsLoading] = useState(true);
+
   const [error, setError] = useState("");
   const [commentError, setCommentError] = useState("");
+
   const [newComment, setNewComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const [developers, setDevelopers] = useState<Developer[]>([]);
+  const [developersLoading, setDevelopersLoading] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
+  const [assignmentSuccess, setAssignmentSuccess] = useState("");
+  const [updatingAssignment, setUpdatingAssignment] = useState(false);
 
   const [updatingIssue, setUpdatingIssue] = useState(false);
   const [issueUpdateError, setIssueUpdateError] = useState("");
   const [issueUpdateSuccess, setIssueUpdateSuccess] = useState("");
 
   const currentUserId = session?.user?.id;
-  const currentUserRole = (session?.user as { role?: string } | undefined)?.role;
+
+  const currentUserRole = (
+    session?.user as { role?: string } | undefined
+  )?.role;
 
   const canUpdateIssue =
     currentUserRole === "admin" ||
     (currentUserRole === "developer" &&
       issue?.assignedToId === currentUserId);
 
+  // Redirect unauthenticated users.
   useEffect(() => {
     if (!isPending && !session) {
       router.replace("/login");
     }
   }, [isPending, session, router]);
 
+  // Load developers for administrators.
+  useEffect(() => {
+    if (isPending || !session || currentUserRole !== "admin") {
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadDevelopers = async () => {
+      setDevelopersLoading(true);
+      setAssignmentError("");
+
+      try {
+        const response = await getDevelopers();
+
+        if (!cancelled) {
+          setDevelopers(response.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAssignmentError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load developers.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setDevelopersLoading(false);
+        }
+      }
+    };
+
+    void loadDevelopers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, session, currentUserRole]);
+
+  // Load issue details.
   useEffect(() => {
     if (isPending || !session || !params.id) return;
 
@@ -148,7 +202,7 @@ function IssueDetailsContent() {
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to load issue details."
+              : "Unable to load issue details.",
           );
         }
       } finally {
@@ -165,6 +219,7 @@ function IssueDetailsContent() {
     };
   }, [isPending, session, params.id]);
 
+  // Load comments.
   useEffect(() => {
     if (isPending || !session || !params.id) return;
 
@@ -185,7 +240,7 @@ function IssueDetailsContent() {
           setCommentError(
             err instanceof Error
               ? err.message
-              : "Unable to load comments."
+              : "Unable to load comments.",
           );
         }
       } finally {
@@ -202,9 +257,53 @@ function IssueDetailsContent() {
     };
   }, [isPending, session, params.id]);
 
+  // Assign, reassign or unassign an issue.
+  const handleAssignment = async (developerId: string) => {
+    if (
+      !issue ||
+      updatingAssignment ||
+      currentUserRole !== "admin"
+    ) {
+      return;
+    }
+
+    setUpdatingAssignment(true);
+    setAssignmentError("");
+    setAssignmentSuccess("");
+
+    try {
+      const response = await updateIssue(issue._id, {
+        assignedToId: developerId || null,
+      });
+
+      setIssue(response.data);
+
+      const selectedDeveloper = developers.find(
+        (developer) => developer.id === developerId,
+      );
+
+      setAssignmentSuccess(
+        developerId
+          ? `Assigned to ${
+              selectedDeveloper?.name || "developer"
+            } successfully.`
+          : "Issue unassigned successfully.",
+      );
+    } catch (err) {
+      setAssignmentError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update assignment.",
+      );
+    } finally {
+      setUpdatingAssignment(false);
+    }
+  };
+
+  // Update issue status or priority.
   const handleIssueUpdate = async (
     field: "status" | "priority",
-    value: IssueStatus | IssuePriority
+    value: IssueStatus | IssuePriority,
   ) => {
     if (!issue || updatingIssue || !canUpdateIssue) return;
 
@@ -218,22 +317,24 @@ function IssueDetailsContent() {
       });
 
       setIssue(response.data);
+
       setIssueUpdateSuccess(
-        `${field === "status" ? "Status" : "Priority"} updated successfully.`
+        `${field === "status" ? "Status" : "Priority"} updated successfully.`,
       );
     } catch (err) {
       setIssueUpdateError(
         err instanceof Error
           ? err.message
-          : "Unable to update issue."
+          : "Unable to update issue.",
       );
     } finally {
       setUpdatingIssue(false);
     }
   };
 
+  // Add comment.
   const handleAddComment = async (
-    event: React.FormEvent<HTMLFormElement>
+    event: React.FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
 
@@ -253,13 +354,14 @@ function IssueDetailsContent() {
       setCommentError(
         err instanceof Error
           ? err.message
-          : "Unable to add comment."
+          : "Unable to add comment.",
       );
     } finally {
       setSubmitting(false);
     }
   };
 
+  // Update comment.
   const handleUpdateComment = async (commentId: string) => {
     const content = editingContent.trim();
 
@@ -273,8 +375,8 @@ function IssueDetailsContent() {
 
       setComments((previous) =>
         previous.map((comment) =>
-          comment._id === commentId ? response.data : comment
-        )
+          comment._id === commentId ? response.data : comment,
+        ),
       );
 
       setEditingId(null);
@@ -283,18 +385,19 @@ function IssueDetailsContent() {
       setCommentError(
         err instanceof Error
           ? err.message
-          : "Unable to update comment."
+          : "Unable to update comment.",
       );
     } finally {
       setSavingEdit(false);
     }
   };
 
+  // Delete comment.
   const handleDeleteComment = async (commentId: string) => {
     if (deletingId) return;
 
     const confirmed = window.confirm(
-      "Are you sure you want to delete this comment?"
+      "Are you sure you want to delete this comment?",
     );
 
     if (!confirmed) return;
@@ -306,13 +409,13 @@ function IssueDetailsContent() {
       await deleteComment(commentId);
 
       setComments((previous) =>
-        previous.filter((comment) => comment._id !== commentId)
+        previous.filter((comment) => comment._id !== commentId),
       );
     } catch (err) {
       setCommentError(
         err instanceof Error
           ? err.message
-          : "Unable to delete comment."
+          : "Unable to delete comment.",
       );
     } finally {
       setDeletingId(null);
@@ -339,9 +442,12 @@ function IssueDetailsContent() {
           <h1 className="text-xl font-semibold text-slate-900">
             Issue not found
           </h1>
+
           <p className="mt-2 text-sm text-slate-500">
-            {error || "This issue may have been deleted or is unavailable."}
+            {error ||
+              "This issue may have been deleted or is unavailable."}
           </p>
+
           <Link
             href="/"
             className="mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700"
@@ -370,9 +476,11 @@ function IssueDetailsContent() {
             <p className="text-sm font-semibold text-indigo-600">
               {issue.key}
             </p>
+
             <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
               {issue.title}
             </h1>
+
             <p className="mt-2 text-sm text-slate-500">
               Issue details and tracking information
             </p>
@@ -383,19 +491,29 @@ function IssueDetailsContent() {
 
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="space-y-6">
+            {/* Description */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-              <h2 className="text-base font-semibold">Description</h2>
+              <h2 className="text-base font-semibold">
+                Description
+              </h2>
 
               <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-600">
                 {issue.description}
               </p>
             </section>
 
+            {/* Discussion */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <MessageSquare size={19} className="text-indigo-600" />
-                  <h2 className="text-base font-semibold">Discussion</h2>
+                  <MessageSquare
+                    size={19}
+                    className="text-indigo-600"
+                  />
+
+                  <h2 className="text-base font-semibold">
+                    Discussion
+                  </h2>
                 </div>
 
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
@@ -414,7 +532,9 @@ function IssueDetailsContent() {
                 <textarea
                   id="new-comment"
                   value={newComment}
-                  onChange={(event) => setNewComment(event.target.value)}
+                  onChange={(event) =>
+                    setNewComment(event.target.value)
+                  }
                   placeholder="Share your thoughts or provide an update..."
                   rows={4}
                   maxLength={2000}
@@ -433,10 +553,14 @@ function IssueDetailsContent() {
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submitting ? (
-                      <Loader2 size={16} className="animate-spin" />
+                      <Loader2
+                        size={16}
+                        className="animate-spin"
+                      />
                     ) : (
                       <Send size={16} />
                     )}
+
                     {submitting ? "Posting..." : "Post comment"}
                   </button>
                 </div>
@@ -454,7 +578,10 @@ function IssueDetailsContent() {
               <div className="mt-8 border-t border-slate-100 pt-6">
                 {commentsLoading ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
-                    <Loader2 size={18} className="animate-spin" />
+                    <Loader2
+                      size={18}
+                      className="animate-spin"
+                    />
                     Loading comments...
                   </div>
                 ) : comments.length === 0 ? (
@@ -463,9 +590,11 @@ function IssueDetailsContent() {
                       size={28}
                       className="mx-auto text-slate-300"
                     />
+
                     <p className="mt-3 text-sm font-medium text-slate-600">
                       No comments yet
                     </p>
+
                     <p className="mt-1 text-xs text-slate-400">
                       Start the conversation by adding a comment.
                     </p>
@@ -473,9 +602,14 @@ function IssueDetailsContent() {
                 ) : (
                   <div className="space-y-6">
                     {comments.map((comment) => {
-                      const isOwner = comment.authorId === currentUserId;
-                      const isEditing = editingId === comment._id;
-                      const isDeleting = deletingId === comment._id;
+                      const isOwner =
+                        comment.authorId === currentUserId;
+
+                      const isEditing =
+                        editingId === comment._id;
+
+                      const isDeleting =
+                        deletingId === comment._id;
 
                       return (
                         <article
@@ -494,10 +628,11 @@ function IssueDetailsContent() {
                                     ? "You"
                                     : `User ${comment.authorId.slice(0, 8)}`}
                                 </p>
+
                                 <p className="mt-1 text-xs text-slate-400">
                                   {formatDate(comment.createdAt)}
-                                  {comment.updatedAt !== comment.createdAt &&
-                                    " · Edited"}
+                                  {comment.updatedAt !==
+                                    comment.createdAt && " · Edited"}
                                 </p>
                               </div>
                             </div>
@@ -602,13 +737,21 @@ function IssueDetailsContent() {
             <ActivityTimeline issueId={issue._id} />
           </div>
 
+          {/* Issue information sidebar */}
           <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center gap-2">
-              <Settings2 size={18} className="text-indigo-600" />
-              <h2 className="text-base font-semibold">Issue information</h2>
+              <Settings2
+                size={18}
+                className="text-indigo-600"
+              />
+
+              <h2 className="text-base font-semibold">
+                Issue information
+              </h2>
             </div>
 
             <div className="mt-6 space-y-6">
+              {/* Priority */}
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Priority
@@ -621,7 +764,7 @@ function IssueDetailsContent() {
                     onChange={(event) =>
                       void handleIssueUpdate(
                         "priority",
-                        event.target.value as IssuePriority
+                        event.target.value as IssuePriority,
                       )
                     }
                     className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold capitalize text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
@@ -638,6 +781,7 @@ function IssueDetailsContent() {
                 )}
               </div>
 
+              {/* Status */}
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Status
@@ -650,7 +794,7 @@ function IssueDetailsContent() {
                     onChange={(event) =>
                       void handleIssueUpdate(
                         "status",
-                        event.target.value as IssueStatus
+                        event.target.value as IssueStatus,
                       )
                     }
                     className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
@@ -669,7 +813,10 @@ function IssueDetailsContent() {
 
               {updatingIssue && (
                 <p className="flex items-center gap-2 text-xs text-indigo-600">
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2
+                    size={14}
+                    className="animate-spin"
+                  />
                   Updating issue...
                 </p>
               )}
@@ -686,43 +833,141 @@ function IssueDetailsContent() {
                 </p>
               )}
 
+              {/* Reporter */}
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Reporter
                 </p>
-                <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">
-                  <UserRound size={16} />
-                  <span className="truncate">{issue.reporterId}</span>
-                </div>
-              </div>
 
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                  Assigned to
-                </p>
                 <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">
                   <UserRound size={16} />
                   <span className="truncate">
-                    {issue.assignedToId || "Unassigned"}
+                    {issue.reporterId}
                   </span>
                 </div>
               </div>
 
+              {/* Developer assignment */}
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Assigned to
+                </p>
+
+                {currentUserRole === "admin" ? (
+                  <>
+                    <select
+                      value={issue.assignedToId || ""}
+                      disabled={
+                        developersLoading || updatingAssignment
+                      }
+                      onChange={(event) =>
+                        void handleAssignment(event.target.value)
+                      }
+                      className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <option value="">Unassigned</option>
+
+                      {issue.assignedToId &&
+                        !developers.some(
+                          (developer) =>
+                            developer.id === issue.assignedToId,
+                        ) && (
+                          <option value={issue.assignedToId}>
+                            Currently assigned developer
+                          </option>
+                        )}
+
+                      {developers.map((developer) => (
+                        <option
+                          key={developer.id}
+                          value={developer.id}
+                        >
+                          {developer.name} ({developer.email})
+                        </option>
+                      ))}
+                    </select>
+
+                    {developersLoading && (
+                      <p className="mt-2 flex items-center gap-2 text-xs text-indigo-600">
+                        <Loader2
+                          size={13}
+                          className="animate-spin"
+                        />
+                        Loading developers...
+                      </p>
+                    )}
+
+                    {!developersLoading &&
+                      developers.length === 0 &&
+                      !assignmentError && (
+                        <p className="mt-2 text-xs text-slate-400">
+                          No developer accounts available.
+                        </p>
+                      )}
+
+                    {updatingAssignment && (
+                      <p className="mt-2 flex items-center gap-2 text-xs text-indigo-600">
+                        <Loader2
+                          size={13}
+                          className="animate-spin"
+                        />
+                        Updating assignment...
+                      </p>
+                    )}
+
+                    {assignmentError && (
+                      <p
+                        role="alert"
+                        className="mt-2 text-xs text-rose-600"
+                      >
+                        {assignmentError}
+                      </p>
+                    )}
+
+                    {assignmentSuccess && (
+                      <p
+                        role="status"
+                        className="mt-2 text-xs text-emerald-600"
+                      >
+                        {assignmentSuccess}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">
+                    <UserRound size={16} />
+
+                    <span className="truncate">
+                      {issue.assignedToId
+                        ? developers.find(
+                            (developer) =>
+                              developer.id === issue.assignedToId,
+                          )?.name || issue.assignedToId
+                        : "Unassigned"}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Created */}
               <div className="border-t border-slate-100 pt-5">
                 <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-400">
                   <CalendarDays size={14} />
                   Created
                 </p>
+
                 <p className="mt-2 text-sm text-slate-600">
                   {formatDate(issue.createdAt)}
                 </p>
               </div>
 
+              {/* Last updated */}
               <div>
                 <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-400">
                   <Clock3 size={14} />
                   Last updated
                 </p>
+
                 <p className="mt-2 text-sm text-slate-600">
                   {formatDate(issue.updatedAt)}
                 </p>
@@ -742,6 +987,7 @@ export default function IssueDetailsPage() {
         <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
           <div className="text-center">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-indigo-600" />
+
             <p className="mt-4 text-sm text-slate-500">
               Loading issue details...
             </p>
