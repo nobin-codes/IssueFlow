@@ -10,3 +10,9 @@ export interface DevelopersResponse {
   count: number;
   data: Developer[];
 }
+
+export interface CustomersResponse {
+  success: boolean;
+  count: number;
+  data: Developer[];
+}
