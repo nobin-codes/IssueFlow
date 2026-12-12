@@ -578,7 +578,16 @@ export default function Home() {
                       issues.slice(0, 4).map((issue) => (
                         <tr
                           key={issue._id}
-                          className="transition hover:bg-slate-50/70"
+                          onClick={() => router.push(`/issues/${issue._id}`)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              router.push(`/issues/${issue._id}`);
+                            }
+                          }}
+                          tabIndex={0}
+                          role="link"
+                          aria-label={`View issue ${issue.key}: ${issue.title}`}
+                          className="cursor-pointer transition hover:bg-indigo-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
                         >
                           <td className="px-5 py-4">
                             <p className="text-xs font-medium text-indigo-600">
