@@ -54,3 +54,14 @@ export const updateIssue = async (
     body: JSON.stringify(payload),
   });
 };
+
+export const deleteIssue = async (
+  id: string
+): Promise<{
+  success: boolean;
+  message: string;
+}> => {
+  return api.request(`/issues/${id}`, {
+    method: "DELETE",
+  });
+};
