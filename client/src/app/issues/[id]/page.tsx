@@ -10,10 +10,23 @@ import {
   Clock3,
   Loader2,
   UserRound,
+  MessageSquare,
+  Send,
+  Pencil,
+  Trash2,
+  X,
+  Save,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { getIssueById } from "@/services/issue.service";
+import {
+  getComments,
+  createComment,
+  updateComment,
+  deleteComment,
+} from "@/services/comment.service";
 import type { Issue } from "@/types/issue";
+import type { Comment } from "@/types/comment";
 
 function formatDate(date: string) {
   return new Date(date).toLocaleString("en-US", {
@@ -76,8 +89,19 @@ function IssueDetailsContent() {
   const { data: session, isPending } = authClient.useSession();
 
   const [issue, setIssue] = useState<Issue | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [commentsLoading, setCommentsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [commentError, setCommentError] = useState("");
+  const [newComment, setNewComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingContent, setEditingContent] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const currentUserId = session?.user?.id;
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -121,6 +145,130 @@ function IssueDetailsContent() {
       cancelled = true;
     };
   }, [isPending, session, params.id]);
+
+  useEffect(() => {
+    if (isPending || !session || !params.id) return;
+
+    let cancelled = false;
+
+    const loadComments = async () => {
+      setCommentsLoading(true);
+      setCommentError("");
+
+      try {
+        const response = await getComments(params.id);
+
+        if (!cancelled) {
+          setComments(response.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCommentError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load comments."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setCommentsLoading(false);
+        }
+      }
+    };
+
+    void loadComments();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, session, params.id]);
+
+  const handleAddComment = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    const content = newComment.trim();
+
+    if (!content || submitting) return;
+
+    setSubmitting(true);
+    setCommentError("");
+
+    try {
+      const response = await createComment(params.id, content);
+
+      setComments((previous) => [...previous, response.data]);
+      setNewComment("");
+    } catch (err) {
+      setCommentError(
+        err instanceof Error
+          ? err.message
+          : "Unable to add comment."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdateComment = async (commentId: string) => {
+    const content = editingContent.trim();
+
+    if (!content || savingEdit) return;
+
+    setSavingEdit(true);
+    setCommentError("");
+
+    try {
+      const response = await updateComment(commentId, content);
+
+      setComments((previous) =>
+        previous.map((comment) =>
+          comment._id === commentId ? response.data : comment
+        )
+      );
+
+      setEditingId(null);
+      setEditingContent("");
+    } catch (err) {
+      setCommentError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update comment."
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (deletingId) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this comment?"
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(commentId);
+    setCommentError("");
+
+    try {
+      await deleteComment(commentId);
+
+      setComments((previous) =>
+        previous.filter((comment) => comment._id !== commentId)
+      );
+    } catch (err) {
+      setCommentError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete comment."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   if (isPending || !session || loading) {
     return (
@@ -185,13 +333,217 @@ function IssueDetailsContent() {
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-            <h2 className="text-base font-semibold">Description</h2>
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+              <h2 className="text-base font-semibold">Description</h2>
 
-            <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-600">
-              {issue.description}
-            </p>
-          </section>
+              <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-600">
+                {issue.description}
+              </p>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <MessageSquare size={19} className="text-indigo-600" />
+                  <h2 className="text-base font-semibold">
+                    Discussion
+                  </h2>
+                </div>
+
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                  {comments.length} comments
+                </span>
+              </div>
+
+              <form onSubmit={handleAddComment} className="mt-6">
+                <label
+                  htmlFor="new-comment"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  Add a comment
+                </label>
+
+                <textarea
+                  id="new-comment"
+                  value={newComment}
+                  onChange={(event) => setNewComment(event.target.value)}
+                  placeholder="Share your thoughts or provide an update..."
+                  rows={4}
+                  maxLength={2000}
+                  required
+                  className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
+
+                <div className="mt-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <p className="text-xs text-slate-400">
+                    {newComment.length}/2000 characters
+                  </p>
+
+                  <button
+                    type="submit"
+                    disabled={!newComment.trim() || submitting}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {submitting ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <Send size={16} />
+                    )}
+                    {submitting ? "Posting..." : "Post comment"}
+                  </button>
+                </div>
+              </form>
+
+              {commentError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                >
+                  {commentError}
+                </div>
+              )}
+
+              <div className="mt-8 border-t border-slate-100 pt-6">
+                {commentsLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+                    <Loader2 size={18} className="animate-spin" />
+                    Loading comments...
+                  </div>
+                ) : comments.length === 0 ? (
+                  <div className="py-10 text-center">
+                    <MessageSquare
+                      size={28}
+                      className="mx-auto text-slate-300"
+                    />
+                    <p className="mt-3 text-sm font-medium text-slate-600">
+                      No comments yet
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Start the conversation by adding a comment.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {comments.map((comment) => {
+                      const isOwner =
+                        comment.authorId === currentUserId;
+
+                      const isEditing = editingId === comment._id;
+                      const isDeleting = deletingId === comment._id;
+
+                      return (
+                        <article
+                          key={comment._id}
+                          className="border-b border-slate-100 pb-6 last:border-0 last:pb-0"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                                <UserRound size={17} />
+                              </div>
+
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-slate-800">
+                                  {isOwner ? "You" : `User ${comment.authorId.slice(0, 8)}`}
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400">
+                                  {formatDate(comment.createdAt)}
+                                  {comment.updatedAt !== comment.createdAt &&
+                                    " · Edited"}
+                                </p>
+                              </div>
+                            </div>
+
+                            {isOwner && !isEditing && (
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingId(comment._id);
+                                    setEditingContent(comment.content);
+                                    setCommentError("");
+                                  }}
+                                  aria-label="Edit comment"
+                                  className="rounded-lg p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600"
+                                >
+                                  <Pencil size={15} />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteComment(comment._id)
+                                  }
+                                  disabled={Boolean(deletingId)}
+                                  aria-label="Delete comment"
+                                  className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                                >
+                                  {isDeleting ? (
+                                    <Loader2 size={15} className="animate-spin" />
+                                  ) : (
+                                    <Trash2 size={15} />
+                                  )}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {isEditing ? (
+                            <div className="mt-4">
+                              <textarea
+                                value={editingContent}
+                                onChange={(event) =>
+                                  setEditingContent(event.target.value)
+                                }
+                                rows={3}
+                                maxLength={2000}
+                                className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                              />
+
+                              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditingContent("");
+                                  }}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                                >
+                                  <X size={15} />
+                                  Cancel
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleUpdateComment(comment._id)
+                                  }
+                                  disabled={!editingContent.trim() || savingEdit}
+                                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                                >
+                                  {savingEdit ? (
+                                    <Loader2 size={15} className="animate-spin" />
+                                  ) : (
+                                    <Save size={15} />
+                                  )}
+                                  Save changes
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">
+                              {comment.content}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
 
           <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="text-base font-semibold">Issue information</h2>
