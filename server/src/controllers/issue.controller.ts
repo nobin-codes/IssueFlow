@@ -1,5 +1,6 @@
 
 import type { RequestHandler } from "express";
+import { ObjectId } from "mongodb";
 import {
   createIssueSchema,
   updateIssueSchema,
@@ -11,6 +12,7 @@ import {
   updateIssue,
   deleteIssue,
 } from "../services/issue.service.js";
+import { createActivity } from "../services/activity.service.js";
 
 interface AuthenticatedUser {
   id: string;
@@ -50,6 +52,13 @@ export const createIssueHandler: RequestHandler = async (
       status: "open",
       reporterId: user.id,
       assignedToId: null,
+    });
+
+    await createActivity({
+      issueId: new ObjectId(issue._id!.toString()),
+      actorId: user.id,
+      action: "issue_created",
+      details: `Created issue "${issue.title}".`,
     });
 
     res.status(201).json({
@@ -184,6 +193,58 @@ export const updateIssueHandler: RequestHandler = async (
     }
 
     const issue = await updateIssue(issueId, parsed.data);
+
+    if (!issue) {
+      res.status(404).json({
+        success: false,
+        message: "Issue not found.",
+      });
+      return;
+    }
+
+    const activityIssueId = new ObjectId(issueId);
+
+    if (
+      parsed.data.status !== undefined &&
+      parsed.data.status !== existingIssue.status
+    ) {
+      await createActivity({
+        issueId: activityIssueId,
+        actorId: user.id,
+        action: "status_changed",
+        details: `Changed status from "${existingIssue.status}" to "${parsed.data.status}".`,
+      });
+    }
+
+    if (
+      parsed.data.priority !== undefined &&
+      parsed.data.priority !== existingIssue.priority
+    ) {
+      await createActivity({
+        issueId: activityIssueId,
+        actorId: user.id,
+        action: "priority_changed",
+        details: `Changed priority from "${existingIssue.priority}" to "${parsed.data.priority}".`,
+      });
+    }
+
+    if (
+      parsed.data.assignedToId !== undefined &&
+      parsed.data.assignedToId !== existingIssue.assignedToId
+    ) {
+      const previousAssignee =
+        existingIssue.assignedToId ?? "unassigned";
+
+      const newAssignee =
+        parsed.data.assignedToId ?? "unassigned";
+
+      await createActivity({
+        issueId: activityIssueId,
+        actorId: user.id,
+        action: "assignment_changed",
+        details: `Changed assignment from "${previousAssignee}" to "${newAssignee}".`,
+      });
+    }
 
     res.status(200).json({
       success: true,

@@ -1,7 +1,10 @@
 
 import type { RequestHandler } from "express";
 import { ObjectId } from "mongodb";
-import { createCommentSchema, updateCommentSchema } from "../validators/comment.validator.js";
+import {
+  createCommentSchema,
+  updateCommentSchema,
+} from "../validators/comment.validator.js";
 import {
   createComment,
   getCommentsByIssue,
@@ -10,6 +13,7 @@ import {
   deleteComment,
 } from "../services/comment.service.js";
 import { getIssueById } from "../services/issue.service.js";
+import { createActivity } from "../services/activity.service.js";
 
 interface AuthenticatedUser {
   id: string;
@@ -80,6 +84,13 @@ export const createCommentHandler: RequestHandler = async (
       issueId: new ObjectId(issueId),
       authorId: user.id,
       content: parsed.data.content,
+    });
+
+    await createActivity({
+      issueId: new ObjectId(issueId),
+      actorId: user.id,
+      action: "comment_added",
+      details: "Added a comment.",
     });
 
     res.status(201).json({
@@ -157,6 +168,15 @@ export const updateCommentHandler: RequestHandler = async (
     }
 
     const commentId = getId(req.params.commentId);
+
+    if (!ObjectId.isValid(commentId)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid comment ID.",
+      });
+      return;
+    }
+
     const comment = await getCommentById(commentId);
 
     if (!comment) {
@@ -191,6 +211,21 @@ export const updateCommentHandler: RequestHandler = async (
       parsed.data.content
     );
 
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        message: "Comment not found.",
+      });
+      return;
+    }
+
+    await createActivity({
+      issueId: comment.issueId,
+      actorId: user.id,
+      action: "comment_updated",
+      details: "Updated a comment.",
+    });
+
     res.status(200).json({
       success: true,
       message: "Comment updated successfully.",
@@ -208,6 +243,15 @@ export const deleteCommentHandler: RequestHandler = async (
 ) => {
   try {
     const commentId = getId(req.params.commentId);
+
+    if (!ObjectId.isValid(commentId)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid comment ID.",
+      });
+      return;
+    }
+
     const comment = await getCommentById(commentId);
 
     if (!comment) {
@@ -237,7 +281,22 @@ export const deleteCommentHandler: RequestHandler = async (
       return;
     }
 
-    await deleteComment(commentId);
+    const deleted = await deleteComment(commentId);
+
+    if (!deleted) {
+      res.status(404).json({
+        success: false,
+        message: "Comment not found.",
+      });
+      return;
+    }
+
+    await createActivity({
+      issueId: comment.issueId,
+      actorId: user.id,
+      action: "comment_deleted",
+      details: "Deleted a comment.",
+    });
 
     res.status(200).json({
       success: true,
