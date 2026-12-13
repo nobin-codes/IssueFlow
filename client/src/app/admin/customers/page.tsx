@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -41,9 +42,7 @@ export default function AdminCustomersPage() {
       return;
     }
 
-    if (userRole !== "admin") {
-      return;
-    }
+    if (userRole !== "admin") return;
 
     let cancelled = false;
 
@@ -70,9 +69,7 @@ export default function AdminCustomersPage() {
             : "Failed to load customer information.",
         );
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     };
 
@@ -216,9 +213,10 @@ export default function AdminCustomersPage() {
                 const reportedCount = getReportedIssueCount(customer.id);
 
                 return (
-                  <div
+                  <Link
                     key={customer.id}
-                    className="grid gap-3 px-6 py-5 transition hover:bg-gray-50 md:grid-cols-[1.5fr_2fr_1fr_1fr] md:items-center md:gap-4"
+                    href={`/admin/customers/${customer.id}`}
+                    className="grid gap-3 px-6 py-5 transition hover:bg-indigo-50/50 md:grid-cols-[1.5fr_2fr_1fr_1fr] md:items-center md:gap-4"
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
@@ -252,7 +250,7 @@ export default function AdminCustomersPage() {
                         Customer
                       </span>
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
             </div>
