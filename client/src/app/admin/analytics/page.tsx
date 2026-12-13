@@ -86,11 +86,38 @@ export default function AdminAnalyticsPage() {
   }, [userId, userRole]);
 
   useEffect(() => {
-    if (isPending || !userId || userRole !== "admin") return;
+  if (isPending || !userId || userRole !== "admin") return;
 
-    void fetchAnalytics();
-  }, [isPending, userId, userRole, fetchAnalytics]);
+  let cancelled = false;
 
+  const loadAnalytics = async () => {
+    try {
+      const response = await getAdminAnalytics();
+
+      if (!cancelled) {
+        setAnalytics(response.data);
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load analytics.",
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }
+  };
+
+  void loadAnalytics();
+
+  return () => {
+    cancelled = true;
+  };
+}, [isPending, userId, userRole]);
   const handleSignOut = async () => {
     try {
       await authClient.signOut();
