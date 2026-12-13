@@ -2,7 +2,10 @@
 import type { RequestHandler } from "express";
 import { ObjectId } from "mongodb";
 import { getIssueById } from "../services/issue.service.js";
-import { getActivitiesByIssue } from "../services/activity.service.js";
+import {
+  getActivitiesByIssue,
+  getAllActivities,
+} from "../services/activity.service.js";
 
 interface AuthenticatedUser {
   id: string;
@@ -59,6 +62,24 @@ export const getIssueActivitiesHandler: RequestHandler = async (
     }
 
     const activities = await getActivitiesByIssue(issueId);
+
+    res.status(200).json({
+      success: true,
+      count: activities.length,
+      data: activities,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAllActivitiesHandler: RequestHandler = async (
+  _req,
+  res,
+  next
+) => {
+  try {
+    const activities = await getAllActivities();
 
     res.status(200).json({
       success: true,

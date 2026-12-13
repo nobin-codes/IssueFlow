@@ -39,3 +39,10 @@ export const getActivitiesByIssue = async (
     .sort({ createdAt: -1 })
     .toArray();
 };
+
+export const getAllActivities = async (): Promise<Activity[]> => {
+  return activitiesCollection
+    .find({})
+    .sort({ createdAt: -1 })
+    .toArray();
+};
