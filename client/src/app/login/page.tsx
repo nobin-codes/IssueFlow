@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -31,7 +30,17 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/");
+      const user = await authClient.getSession();
+
+      const role = (user.data?.user as { role?: string } | null | undefined)
+        ?.role;
+
+      if (role === "admin") {
+        router.replace("/admin");
+      } else {
+        router.replace("/");
+      }
+
       router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
@@ -67,10 +76,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label
-                htmlFor="email"
-                className="mb-2 block text-sm font-medium"
-              >
+              <label htmlFor="email" className="mb-2 block text-sm font-medium">
                 Email address
               </label>
               <input
