@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { getIssues } from "@/services/issue.service";
 import type { Activity, Issue } from "@/types/issue";
 
+type UserRole = "customer" | "developer" | "admin";
+
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const common = {
     width: size,
@@ -88,7 +90,6 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
       </>
     ),
     check: <path d="m5 12 4 4L19 6" />,
-    filter: <path d="M4 7h16M7 12h10M10 17h4" />,
     logout: (
       <>
         <path d="M10 17l5-5-5-5" />
@@ -118,9 +119,7 @@ function StatCard({
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-slate-500">{label}</p>
-        <div
-          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}
-        >
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconBg}`}>
           <Icon name={icon} size={19} />
         </div>
       </div>
@@ -151,11 +150,7 @@ function StatusBadge({ status }: { status: string }) {
   };
 
   return (
-    <span
-      className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
-        styles[status] || "bg-slate-100 text-slate-600"
-      }`}
-    >
+    <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-600"}`}>
       {labels[status] || status}
     </span>
   );
@@ -194,10 +189,12 @@ export default function Home() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
 
+  const userRole = session
+  ? (session.user as { role?: UserRole }).role ?? "customer"
+  : "customer";
+
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [activities, setActivities] = useState<
-    (Activity & { issueKey: string })[]
-  >([]);
+  const [activities, setActivities] = useState<(Activity & { issueKey: string })[]>([]);
   const [isLoadingIssues, setIsLoadingIssues] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
 
@@ -205,8 +202,8 @@ export default function Home() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
-
   const [currentPage, setCurrentPage] = useState(1);
+
   const itemsPerPage = 5;
 
   const filteredIssues = issues
@@ -233,12 +230,7 @@ export default function Home() {
       return sortOrder === "newest" ? second - first : first - second;
     });
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredIssues.length / itemsPerPage),
-  );
-
-  // Keep the displayed page within the available page range.
+  const totalPages = Math.max(1, Math.ceil(filteredIssues.length / itemsPerPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
   const paginatedIssues = filteredIssues.slice(
@@ -247,14 +239,9 @@ export default function Home() {
   );
 
   const startItem =
-    filteredIssues.length === 0
-      ? 0
-      : (safeCurrentPage - 1) * itemsPerPage + 1;
+    filteredIssues.length === 0 ? 0 : (safeCurrentPage - 1) * itemsPerPage + 1;
 
-  const endItem = Math.min(
-    safeCurrentPage * itemsPerPage,
-    filteredIssues.length,
-  );
+  const endItem = Math.min(safeCurrentPage * itemsPerPage, filteredIssues.length);
 
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
@@ -271,13 +258,20 @@ export default function Home() {
   };
 
   useEffect(() => {
-    if (!isPending && !session) {
+    if (isPending) return;
+
+    if (!session) {
       router.replace("/login");
+      return;
     }
-  }, [isPending, session, router]);
+
+    if (userRole === "admin") {
+      router.replace("/admin");
+    }
+  }, [isPending, session, userRole, router]);
 
   useEffect(() => {
-    if (isPending || !session) return;
+    if (isPending || !session || userRole === "admin") return;
 
     let cancelled = false;
 
@@ -293,7 +287,6 @@ export default function Home() {
         const issueList = response.data || [];
         setIssues(issueList);
 
-        // Load activity for the latest 10 issues.
         const recentIssues = issueList.slice(0, 10);
 
         const activityResults = await Promise.allSettled(
@@ -315,17 +308,14 @@ export default function Home() {
 
         const combinedActivities = activityResults
           .filter(
-            (
-              result,
-            ): result is PromiseFulfilledResult<
+            (result): result is PromiseFulfilledResult<
               (Activity & { issueKey: string })[]
             > => result.status === "fulfilled",
           )
           .flatMap((result) => result.value)
           .sort(
             (a, b) =>
-              new Date(b.createdAt).getTime() -
-              new Date(a.createdAt).getTime(),
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
           );
 
         setActivities(combinedActivities.slice(0, 4));
@@ -347,7 +337,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [isPending, session]);
+  }, [isPending, session, userRole]);
 
   const handleSignOut = async () => {
     try {
@@ -359,13 +349,13 @@ export default function Home() {
     }
   };
 
-  if (isPending || !session) {
+  if (isPending || !session || userRole === "admin") {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
         <div className="text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
           <p className="mt-4 text-sm text-slate-500">
-            Checking your session...
+            {isPending ? "Checking your session..." : "Opening your workspace..."}
           </p>
         </div>
       </main>
@@ -420,6 +410,18 @@ export default function Home() {
     year: "numeric",
   });
 
+  const navigation =
+    userRole === "developer"
+      ? [
+          { icon: "grid", label: "Overview", href: "/", active: true },
+          { icon: "inbox", label: "My assignments", href: "/my-assignments" },
+          { icon: "issues", label: "All issues", href: "/issues" },
+        ]
+      : [
+          { icon: "grid", label: "Overview", href: "/", active: true },
+          { icon: "issues", label: "My issues", href: "/issues" },
+        ];
+
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900 lg:flex">
       <aside className="flex w-full shrink-0 flex-col border-r border-slate-200 bg-[#111827] text-white lg:fixed lg:inset-y-0 lg:w-[250px]">
@@ -439,30 +441,26 @@ export default function Home() {
           </p>
 
           <nav className="space-y-1">
-            {[
-              ["grid", "Overview", true],
-              ["issues", "All issues", false],
-              ["inbox", "My assignments", false],
-              ["chart", "Reports", false],
-              ["users", "Team members", false],
-            ].map(([icon, label, active]) => (
-              <div
-                key={label as string}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
-                  active
+            {navigation.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => router.push(item.href)}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                  item.active
                     ? "bg-indigo-500/15 font-medium text-indigo-300"
-                    : "text-slate-400"
+                    : "text-slate-400 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <Icon name={icon as string} size={18} />
-                {label as string}
+                <Icon name={item.icon} size={18} />
+                {item.label}
 
-                {label === "All issues" && (
+                {item.label === "All issues" && (
                   <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[11px]">
                     {totalIssues}
                   </span>
                 )}
-              </div>
+              </button>
             ))}
           </nav>
         </div>
@@ -560,14 +558,16 @@ export default function Home() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => router.push("/issues/new")}
-              className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
-            >
-              <Icon name="plus" size={17} />
-              Create new issue
-            </button>
+            {userRole === "customer" && (
+              <button
+                type="button"
+                onClick={() => router.push("/issues/new")}
+                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
+              >
+                <Icon name="plus" size={17} />
+                Create new issue
+              </button>
+            )}
           </div>
 
           {dashboardError && (
@@ -719,19 +719,13 @@ export default function Home() {
                   <tbody className="divide-y divide-slate-100">
                     {isLoadingIssues ? (
                       <tr>
-                        <td
-                          colSpan={5}
-                          className="px-5 py-10 text-center text-sm text-slate-400"
-                        >
+                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
                           Loading issues...
                         </td>
                       </tr>
                     ) : filteredIssues.length === 0 ? (
                       <tr>
-                        <td
-                          colSpan={5}
-                          className="px-5 py-10 text-center text-sm text-slate-400"
-                        >
+                        <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-400">
                           {issues.length === 0
                             ? "No issues found. Create your first issue to get started."
                             : "No issues match your search or filters."}
@@ -756,11 +750,9 @@ export default function Home() {
                             <p className="text-xs font-medium text-indigo-600">
                               {issue.key}
                             </p>
-
                             <p className="mt-1 text-sm font-medium text-slate-800">
                               {issue.title}
                             </p>
-
                             <p className="mt-1 max-w-[260px] truncate text-xs text-slate-400">
                               {issue.description}
                             </p>
@@ -771,19 +763,16 @@ export default function Home() {
                           </td>
 
                           <td className="px-4 py-4">
-                            <span
-                              className={`text-xs font-medium ${
-                                issue.priority === "critical"
-                                  ? "text-rose-600"
-                                  : issue.priority === "high"
-                                    ? "text-orange-600"
-                                    : issue.priority === "medium"
-                                      ? "text-amber-600"
-                                      : "text-slate-500"
-                              }`}
-                            >
-                              {issue.priority.charAt(0).toUpperCase() +
-                                issue.priority.slice(1)}
+                            <span className={`text-xs font-medium ${
+                              issue.priority === "critical"
+                                ? "text-rose-600"
+                                : issue.priority === "high"
+                                  ? "text-orange-600"
+                                  : issue.priority === "medium"
+                                    ? "text-amber-600"
+                                    : "text-slate-500"
+                            }`}>
+                              {issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1)}
                             </span>
                           </td>
 
@@ -796,9 +785,7 @@ export default function Home() {
                                 {issue.assignedToId.slice(0, 2).toUpperCase()}
                               </span>
                             ) : (
-                              <span className="text-xs text-slate-400">
-                                Unassigned
-                              </span>
+                              <span className="text-xs text-slate-400">Unassigned</span>
                             )}
                           </td>
 
@@ -812,22 +799,16 @@ export default function Home() {
                 </table>
               </div>
 
-              {/* Pagination */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 px-5 py-4">
                 <span className="text-xs text-slate-400">
-                  Showing {startItem}-{endItem} of {filteredIssues.length}{" "}
-                  issues
+                  Showing {startItem}-{endItem} of {filteredIssues.length} issues
                 </span>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentPage((page) => Math.max(1, page - 1))
-                    }
-                    disabled={
-                      safeCurrentPage === 1 || filteredIssues.length === 0
-                    }
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={safeCurrentPage === 1 || filteredIssues.length === 0}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Previous
@@ -839,15 +820,8 @@ export default function Home() {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentPage((page) =>
-                        Math.min(totalPages, page + 1),
-                      )
-                    }
-                    disabled={
-                      safeCurrentPage >= totalPages ||
-                      filteredIssues.length === 0
-                    }
+                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    disabled={safeCurrentPage >= totalPages || filteredIssues.length === 0}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Next
@@ -865,7 +839,6 @@ export default function Home() {
                       Current workspace overview
                     </p>
                   </div>
-
                   <Icon name="dots" size={19} />
                 </div>
 
@@ -875,12 +848,8 @@ export default function Home() {
                     style={{ background: chartBackground }}
                   >
                     <div className="flex h-[94px] w-[94px] flex-col items-center justify-center rounded-full bg-white">
-                      <span className="text-2xl font-semibold">
-                        {totalIssues}
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        Total issues
-                      </span>
+                      <span className="text-2xl font-semibold">{totalIssues}</span>
+                      <span className="text-[10px] text-slate-400">Total issues</span>
                     </div>
                   </div>
 
@@ -891,18 +860,12 @@ export default function Home() {
                       ["Open", openIssues, "bg-amber-400"],
                       ["Other", otherIssues, "bg-slate-300"],
                     ].map(([label, value, color]) => (
-                      <div
-                        key={String(label)}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
+                      <div key={String(label)} className="flex items-center justify-between gap-2 text-xs">
                         <span className="flex items-center gap-2 text-slate-500">
                           <span className={`h-2 w-2 rounded-full ${color}`} />
                           {label}
                         </span>
-
-                        <span className="font-semibold text-slate-800">
-                          {value}
-                        </span>
+                        <span className="font-semibold text-slate-800">{value}</span>
                       </div>
                     ))}
                   </div>
@@ -920,6 +883,7 @@ export default function Home() {
 
                   <button
                     type="button"
+                    onClick={() => router.push("/issues")}
                     className="text-xs font-medium text-indigo-600"
                   >
                     See all
@@ -928,13 +892,9 @@ export default function Home() {
 
                 <div className="mt-5 space-y-5">
                   {isLoadingIssues ? (
-                    <p className="text-xs text-slate-400">
-                      Loading activity...
-                    </p>
+                    <p className="text-xs text-slate-400">Loading activity...</p>
                   ) : activities.length === 0 ? (
-                    <p className="text-xs text-slate-400">
-                      No activity recorded yet.
-                    </p>
+                    <p className="text-xs text-slate-400">No activity recorded yet.</p>
                   ) : (
                     activities.map((activity) => (
                       <div key={activity._id} className="flex gap-3">
@@ -944,18 +904,12 @@ export default function Home() {
 
                         <div className="min-w-0">
                           <p className="text-xs leading-5 text-slate-600">
-                            <span className="font-semibold text-slate-800">
-                              A team member
-                            </span>{" "}
+                            <span className="font-semibold text-slate-800">A team member</span>{" "}
                             {activityLabel(activity.action)}{" "}
-                            <span className="font-medium text-indigo-600">
-                              {activity.issueKey}
-                            </span>
+                            <span className="font-medium text-indigo-600">{activity.issueKey}</span>
                           </p>
-
                           <p className="mt-1 text-[11px] text-slate-400">
-                            {activity.details} ·{" "}
-                            {formatRelativeTime(activity.createdAt)}
+                            {activity.details} · {formatRelativeTime(activity.createdAt)}
                           </p>
                         </div>
                       </div>
