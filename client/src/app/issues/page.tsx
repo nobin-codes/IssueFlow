@@ -5,10 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  Activity,
   AlertCircle,
-  ArrowDownUp,
-  Bell,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -20,8 +17,6 @@ import {
   LogOut,
   Plus,
   Search,
-  Settings,
-  Users,
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
@@ -29,6 +24,8 @@ import { getIssues } from "@/services/issue.service";
 import type { Issue } from "@/types/issue";
 
 const ITEMS_PER_PAGE = 10;
+
+type UserRole = "customer" | "developer" | "admin";
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
@@ -108,7 +105,9 @@ function StatCard({
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-slate-500">{label}</p>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}>
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}
+        >
           <Icon size={19} />
         </div>
       </div>
@@ -120,9 +119,25 @@ function StatCard({
   );
 }
 
+function LoadingScreen() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
+      <div className="text-center">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+        <p className="mt-4 text-sm text-slate-500">
+          Checking your session...
+        </p>
+      </div>
+    </main>
+  );
+}
+
 export default function AllIssuesPage() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
+
+  const userRole =
+  (session?.user as { role?: UserRole } | undefined)?.role ?? "customer";
 
   const [issues, setIssues] = useState<Issue[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -135,13 +150,20 @@ export default function AllIssuesPage() {
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
-    if (!isPending && !session) {
+    if (isPending) return;
+
+    if (!session) {
       router.replace("/login");
+      return;
     }
-  }, [isPending, session, router]);
+
+    if (userRole === "admin") {
+      router.replace("/admin");
+    }
+  }, [isPending, session, userRole, router]);
 
   useEffect(() => {
-    if (isPending || !session) return;
+    if (isPending || !session || userRole === "admin") return;
 
     let cancelled = false;
 
@@ -153,7 +175,7 @@ export default function AllIssuesPage() {
         const response = await getIssues();
 
         if (!cancelled) {
-          setIssues(response.data || []);
+          setIssues(response.data ?? []);
         }
       } catch (err) {
         if (!cancelled) {
@@ -175,7 +197,7 @@ export default function AllIssuesPage() {
     return () => {
       cancelled = true;
     };
-  }, [isPending, session]);
+  }, [isPending, session, userRole]);
 
   const filteredIssues = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -253,17 +275,8 @@ export default function AllIssuesPage() {
     }
   };
 
-  if (isPending || !session) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
-        <div className="text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
-          <p className="mt-4 text-sm text-slate-500">
-            Checking your session...
-          </p>
-        </div>
-      </main>
-    );
+  if (isPending || !session || userRole === "admin") {
+    return <LoadingScreen />;
   }
 
   const userName = session.user.name || "Account";
@@ -288,6 +301,10 @@ export default function AllIssuesPage() {
     (issue) =>
       issue.status === "resolved" || issue.status === "closed",
   ).length;
+
+  const isDeveloper = userRole === "developer";
+
+  const pageTitle = isDeveloper ? "Assigned issues" : "My issues";
 
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900 lg:flex">
@@ -318,42 +335,35 @@ export default function AllIssuesPage() {
 
             <Link
               href="/issues"
+              aria-current="page"
               className="flex items-center gap-3 rounded-lg bg-indigo-500/15 px-3 py-2.5 text-sm font-medium text-indigo-300"
             >
               <ListTodo size={18} />
-              All issues
+              {pageTitle}
 
               <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[11px]">
                 {issues.length}
               </span>
             </Link>
 
-            <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500">
-              <Activity size={18} />
-              My assignments
-            </div>
-
-            <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500">
-              <Activity size={18} />
-              Reports
-            </div>
-
-            <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500">
-              <Users size={18} />
-              Team members
-            </div>
+            {isDeveloper ? (
+              <Link
+                href="/my-assignments"
+                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+              >
+                <CircleDot size={18} />
+                My assignments
+              </Link>
+            ) : (
+              <Link
+                href="/issues/new"
+                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+              >
+                <Plus size={18} />
+                Create an issue
+              </Link>
+            )}
           </nav>
-        </div>
-
-        <div className="mt-8 px-4">
-          <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-            Preferences
-          </p>
-
-          <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500">
-            <Settings size={18} />
-            Settings
-          </div>
         </div>
 
         <div className="mt-auto hidden p-4 lg:block">
@@ -375,8 +385,8 @@ export default function AllIssuesPage() {
 
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{userName}</p>
-              <p className="truncate text-xs text-slate-500">
-                {session.user.email}
+              <p className="truncate text-xs capitalize text-slate-500">
+                {userRole}
               </p>
             </div>
 
@@ -397,24 +407,13 @@ export default function AllIssuesPage() {
         <header className="flex h-[76px] items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
           <div>
             <p className="text-xs text-slate-400">
-              Workspace / All issues
+              Workspace / {pageTitle}
             </p>
-            <h1 className="mt-1 text-sm font-semibold">All issues</h1>
+            <h1 className="mt-1 text-sm font-semibold">{pageTitle}</h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
-            >
-              <Bell size={18} />
-              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-indigo-500" />
-            </button>
-
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
-              {initials}
-            </div>
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+            {initials}
           </div>
         </header>
 
@@ -422,26 +421,32 @@ export default function AllIssuesPage() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-sm text-slate-500">
-                Manage and track your workspace issues.
+                {isDeveloper
+                  ? "Review and manage issues assigned to you."
+                  : "Manage and track the issues you have reported."}
               </p>
 
               <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[28px]">
-                All issues
+                {pageTitle}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                A complete view of your reported and assigned issues.
+                {isDeveloper
+                  ? "Your assigned work, organized in one place."
+                  : "Keep track of your submitted issues and their progress."}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => router.push("/issues/new")}
-              className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
-            >
-              <Plus size={17} />
-              Create new issue
-            </button>
+            {!isDeveloper && (
+              <button
+                type="button"
+                onClick={() => router.push("/issues/new")}
+                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
+              >
+                <Plus size={17} />
+                Create new issue
+              </button>
+            )}
           </div>
 
           {error && (
@@ -487,7 +492,7 @@ export default function AllIssuesPage() {
                 <div>
                   <h3 className="font-semibold">Issue directory</h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    Search, filter and organize all your issues.
+                    Search, filter and organize your issues.
                   </p>
                 </div>
 
@@ -624,11 +629,13 @@ export default function AllIssuesPage() {
 
                         <p className="mt-1 text-xs text-slate-400">
                           {issues.length === 0
-                            ? "Create your first issue to get started."
+                            ? isDeveloper
+                              ? "No issues have been assigned to you yet."
+                              : "Create your first issue to get started."
                             : "Try changing your search or filters."}
                         </p>
 
-                        {issues.length === 0 && (
+                        {issues.length === 0 && !isDeveloper && (
                           <button
                             type="button"
                             onClick={() => router.push("/issues/new")}
