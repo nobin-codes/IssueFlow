@@ -1,3 +1,4 @@
+
 import type { RequestHandler } from "express";
 import { ObjectId } from "mongodb";
 import { mongoDb } from "../config/database.js";
@@ -25,6 +26,27 @@ const getUser = (res: Parameters<RequestHandler>[1]) =>
 const getIssueId = (value: string | string[] | undefined): string => {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 };
+
+const getDeveloperName = async (developerId: string | null) => {
+  if (!developerId) return "Unassigned";
+
+  if (!ObjectId.isValid(developerId)) return "Unknown developer";
+
+  const developer = await mongoDb.collection("user").findOne(
+    { _id: new ObjectId(developerId) },
+    { projection: { name: 1 } }
+  );
+
+  return typeof developer?.name === "string"
+    ? developer.name
+    : "Unknown developer";
+};
+
+const formatStatus = (status: string) =>
+  status.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+
+const formatPriority = (priority: string) =>
+  priority.charAt(0).toUpperCase() + priority.slice(1);
 
 export const createIssueHandler: RequestHandler = async (req, res, next) => {
   try {
@@ -216,7 +238,7 @@ export const updateIssueHandler: RequestHandler = async (req, res, next) => {
         issueId: activityIssueId,
         actorId: user.id,
         action: "status_changed",
-        details: `Changed status from "${existingIssue.status}" to "${parsed.data.status}".`,
+        details: `Changed status from "${formatStatus(existingIssue.status)}" to "${formatStatus(parsed.data.status)}".`,
       });
     }
 
@@ -228,7 +250,7 @@ export const updateIssueHandler: RequestHandler = async (req, res, next) => {
         issueId: activityIssueId,
         actorId: user.id,
         action: "priority_changed",
-        details: `Changed priority from "${existingIssue.priority}" to "${parsed.data.priority}".`,
+        details: `Changed priority from "${formatPriority(existingIssue.priority)}" to "${formatPriority(parsed.data.priority)}".`,
       });
     }
 
@@ -236,9 +258,13 @@ export const updateIssueHandler: RequestHandler = async (req, res, next) => {
       parsed.data.assignedToId !== undefined &&
       parsed.data.assignedToId !== existingIssue.assignedToId
     ) {
-      const previousAssignee = existingIssue.assignedToId ?? "unassigned";
+      const previousAssignee = await getDeveloperName(
+        existingIssue.assignedToId
+      );
 
-      const newAssignee = parsed.data.assignedToId ?? "unassigned";
+      const newAssignee = await getDeveloperName(
+        parsed.data.assignedToId
+      );
 
       await createActivity({
         issueId: activityIssueId,
