@@ -1,11 +1,10 @@
-
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import ActivityTimeline from "@/components/issues/ActivityTimeline";
-import { getDevelopers } from "@/services/user.service";
+import { getDevelopers, getUserProfile } from "@/services/user.service";
 import type { Developer } from "@/types/user";
 
 import {
@@ -114,6 +113,7 @@ function IssueDetailsContent() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [developers, setDevelopers] = useState<Developer[]>([]);
+  const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [developersLoading, setDevelopersLoading] = useState(false);
   const [assignmentError, setAssignmentError] = useState("");
   const [assignmentSuccess, setAssignmentSuccess] = useState("");
@@ -256,6 +256,57 @@ function IssueDetailsContent() {
       cancelled = true;
     };
   }, [isPending, session, params.id]);
+
+  // Load names for the reporter, assignee, and comment authors.
+  const participantKey = [
+    ...new Set(
+      [
+        issue?.reporterId,
+        issue?.assignedToId,
+        ...comments.map((comment) => comment.authorId),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  ].join("|");
+
+  useEffect(() => {
+    const participantIds = participantKey
+      ? participantKey.split("|")
+      : [];
+
+    if (!participantIds.length) return;
+
+    let cancelled = false;
+
+    const loadUserNames = async () => {
+      const missingIds = participantIds.filter((id) => !userNames[id]);
+
+      if (!missingIds.length) return;
+
+      const results = await Promise.all(
+        missingIds.map(async (id) => {
+          try {
+            const response = await getUserProfile(id);
+            return [id, response.data.name] as const;
+          } catch {
+            return [id, `User ${id.slice(0, 8)}`] as const;
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setUserNames((previous) => ({
+          ...previous,
+          ...Object.fromEntries(results),
+        }));
+      }
+    };
+
+    void loadUserNames();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [participantKey, userNames]);
 
   // Assign, reassign or unassign an issue.
   const handleAssignment = async (developerId: string) => {
@@ -626,7 +677,8 @@ function IssueDetailsContent() {
                                 <p className="truncate text-sm font-semibold text-slate-800">
                                   {isOwner
                                     ? "You"
-                                    : `User ${comment.authorId.slice(0, 8)}`}
+                                    : userNames[comment.authorId] ||
+                                      `User ${comment.authorId.slice(0, 8)}`}
                                 </p>
 
                                 <p className="mt-1 text-xs text-slate-400">
@@ -842,7 +894,8 @@ function IssueDetailsContent() {
                 <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">
                   <UserRound size={16} />
                   <span className="truncate">
-                    {issue.reporterId}
+                    {userNames[issue.reporterId] ||
+                      `User ${issue.reporterId.slice(0, 8)}`}
                   </span>
                 </div>
               </div>
@@ -939,10 +992,12 @@ function IssueDetailsContent() {
 
                     <span className="truncate">
                       {issue.assignedToId
-                        ? developers.find(
+                        ? userNames[issue.assignedToId] ||
+                          developers.find(
                             (developer) =>
                               developer.id === issue.assignedToId,
-                          )?.name || issue.assignedToId
+                          )?.name ||
+                          `User ${issue.assignedToId.slice(0, 8)}`
                         : "Unassigned"}
                     </span>
                   </div>

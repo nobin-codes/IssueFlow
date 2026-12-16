@@ -14,6 +14,7 @@ import {
   Clock,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getUserProfile } from "@/services/user.service";
 import type { ActivitiesResponse, Activity } from "@/types/issue";
 
 interface ActivityTimelineProps {
@@ -34,25 +35,18 @@ function getActivityIcon(action: Activity["action"]) {
   switch (action) {
     case "issue_created":
       return <CircleDot size={16} />;
-
     case "status_changed":
       return <CheckCircle2 size={16} />;
-
     case "priority_changed":
       return <AlertCircle size={16} />;
-
     case "assignment_changed":
       return <UserRound size={16} />;
-
     case "comment_added":
       return <MessageSquare size={16} />;
-
     case "comment_updated":
       return <Pencil size={16} />;
-
     case "comment_deleted":
       return <Clock size={16} />;
-
     default:
       return <ActivityIcon size={16} />;
   }
@@ -62,6 +56,7 @@ export default function ActivityTimeline({
   issueId,
 }: ActivityTimelineProps) {
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -77,8 +72,30 @@ export default function ActivityTimeline({
           `/activities/issues/${issueId}`
         );
 
+        if (cancelled) return;
+
+        setActivities(response.data);
+
+        const actorIds = [
+          ...new Set(response.data.map((activity) => activity.actorId)),
+        ];
+
+        const profiles = await Promise.all(
+          actorIds.map(async (actorId) => {
+            try {
+              const profile = await getUserProfile(actorId);
+              return [actorId, profile.data.name] as const;
+            } catch {
+              return [
+                actorId,
+                `User ${actorId.slice(0, 8)}`,
+              ] as const;
+            }
+          })
+        );
+
         if (!cancelled) {
-          setActivities(response.data);
+          setUserNames(Object.fromEntries(profiles));
         }
       } catch (err) {
         if (!cancelled) {
@@ -125,10 +142,7 @@ export default function ActivityTimeline({
         </p>
       ) : activities.length === 0 ? (
         <div className="py-10 text-center">
-          <ActivityIcon
-            size={28}
-            className="mx-auto text-slate-300"
-          />
+          <ActivityIcon size={28} className="mx-auto text-slate-300" />
           <p className="mt-3 text-sm font-medium text-slate-600">
             No activity yet
           </p>
@@ -154,6 +168,10 @@ export default function ActivityTimeline({
               <div className="min-w-0 flex-1 pt-1">
                 <p className="text-sm font-medium text-slate-800">
                   {activity.details}
+                </p>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  By {userNames[activity.actorId] || "Loading user..."}
                 </p>
 
                 <p className="mt-1 text-xs text-slate-400">

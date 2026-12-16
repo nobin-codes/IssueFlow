@@ -10,6 +10,17 @@ export interface Customer {
   email: string;
 }
 
+export interface UserProfile {
+  id: string;
+  name: string;
+  role: "customer" | "developer" | "admin";
+}
+
+export interface UserProfileResponse {
+  success: boolean;
+  data: UserProfile;
+}
+
 export interface DevelopersResponse {
   success: boolean;
   count: number;

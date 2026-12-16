@@ -140,3 +140,52 @@ export const promoteDeveloperHandler: RequestHandler = async (
     next(error);
   }
 };
+// Get a user's public profile
+export const getUserProfileHandler: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const userId = Array.isArray(req.params.userId)
+      ? req.params.userId[0]
+      : req.params.userId;
+
+    if (!userId || !ObjectId.isValid(userId)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid user ID.",
+      });
+      return;
+    }
+
+    const user = await mongoDb.collection("user").findOne(
+      { _id: new ObjectId(userId) },
+      {
+        projection: {
+          name: 1,
+          role: 1,
+        },
+      },
+    );
+
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        id: user._id.toString(),
+        name: user.name,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
